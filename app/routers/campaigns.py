@@ -3,18 +3,21 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import Campaign, Community, AggregationResult, CampaignEligibility
+from app.models import Campaign, Community, AggregationResult, CampaignEligibility, CampaignToken, CampaignSubmission
 from app.schemas import (
     CampaignCreate, CampaignResponse,
     EligibilityRegisterRequest, EligibilityRegisterResponse,
     TokenIssueRequest, TokenIssueResponse,
     TokenRedeemRequest, TokenRedeemResponse,
-    ResultReleaseRequest, ResultResponse
+    ResultReleaseRequest, ResultResponse, CampaignStatusResponse,
+    PrivateSubmissionRequest, PrivateSubmissionResponse
 )
 from app.services.token_service import (
     issue_campaign_token, redeem_campaign_token, register_campaign_eligibility
 )
 from app.services.release_policy import DevelopmentReleasePolicy
+from app.services.submission_service import SubmissionPayload, submit_campaign_report
+from app.services.collection_service import collect_and_release
 from app.auth import require_admin, require_aggregator, AuthPrincipal
 from core.validation import validate_bucket_index
 
@@ -132,6 +135,27 @@ def redeem_token(campaign_id: str, payload: TokenRedeemRequest, db: Session = De
             detail=str(e)
         )
 
+@router.post("/{campaign_id}/submissions", response_model=PrivateSubmissionResponse, status_code=status.HTTP_201_CREATED)
+def submit_private_report(campaign_id: str, payload: PrivateSubmissionRequest, db: Session = Depends(get_db)):
+    campaign = db.query(Campaign).filter(Campaign.id == campaign_id).first()
+    if not campaign:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
+    if campaign.status != "active":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Campaign is not accepting submissions")
+    try:
+        submission = submit_campaign_report(db, campaign, SubmissionPayload(**payload.model_dump()))
+    except ValueError as error:
+        message = str(error)
+        code = status.HTTP_503_SERVICE_UNAVAILABLE if "Aggregator service" in message else status.HTTP_400_BAD_REQUEST
+        raise HTTPException(status_code=code, detail=message) from error
+    # Threshold-triggered collection is best effort. The accepted submission remains
+    # durable if a collector service is temporarily unavailable.
+    try:
+        collect_and_release(db, campaign)
+    except RuntimeError:
+        pass
+    return PrivateSubmissionResponse(campaign_id=campaign_id, report_id=submission.report_id, state=submission.state)
+
 # Submit & Evaluate Results Endpoint (Protected: Trusted Aggregator Only)
 @router.post("/{campaign_id}/results/evaluate", response_model=ResultResponse)
 def evaluate_results(
@@ -220,4 +244,57 @@ def get_campaign_results(campaign_id: str, db: Session = Depends(get_db)):
         release_status=result.release_status,
         released_at=result.released_at,
         message="Verified aggregate benchmark release."
+    )
+
+@router.post("/{campaign_id}/results/collect", response_model=ResultResponse)
+def collect_campaign_results(
+    campaign_id: str,
+    db: Session = Depends(get_db),
+    aggregator: AuthPrincipal = Depends(require_aggregator),
+):
+    campaign = db.query(Campaign).filter(Campaign.id == campaign_id).first()
+    if not campaign:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
+    existing = db.query(AggregationResult).filter(
+        AggregationResult.campaign_id == campaign_id,
+        AggregationResult.release_status == "released",
+    ).order_by(AggregationResult.created_at.desc()).first()
+    if existing:
+        return ResultResponse(id=existing.id, campaign_id=campaign_id, histogram=existing.histogram, participant_count=existing.participant_count, release_status=existing.release_status, released_at=existing.released_at, message="Previously released aggregate benchmark.")
+
+    participant_count = db.query(CampaignSubmission).filter(
+        CampaignSubmission.campaign_id == campaign_id,
+        CampaignSubmission.state == "accepted",
+    ).count()
+    if participant_count < campaign.minimum_participants:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Cohort threshold not reached: {participant_count}/{campaign.minimum_participants}")
+    try:
+        result = collect_and_release(db, campaign)
+    except RuntimeError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cohort threshold not reached")
+    return ResultResponse(id=result.id, campaign_id=campaign_id, histogram=result.histogram if result.release_status == "released" else None, participant_count=result.participant_count, release_status=result.release_status, released_at=result.released_at, message="Campaign results successfully verified and released under cohort threshold policy.")
+
+@router.get("/{campaign_id}/status", response_model=CampaignStatusResponse)
+def get_campaign_status(campaign_id: str, db: Session = Depends(get_db)):
+    campaign = db.query(Campaign).filter(Campaign.id == campaign_id).first()
+    if not campaign:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
+
+    participant_count = db.query(CampaignSubmission).filter(
+        CampaignSubmission.campaign_id == campaign_id,
+        CampaignSubmission.state == "accepted",
+    ).count()
+    results_available = db.query(AggregationResult).filter(
+        AggregationResult.campaign_id == campaign_id,
+        AggregationResult.release_status == "released",
+    ).first() is not None
+    return CampaignStatusResponse(
+        campaign_id=campaign_id,
+        status=campaign.status,
+        participant_count=participant_count,
+        minimum_participants=campaign.minimum_participants,
+        threshold_reached=participant_count >= campaign.minimum_participants,
+        results_available=results_available,
     )
