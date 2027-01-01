@@ -1,7 +1,9 @@
 from fastapi import FastAPI
 from app.database import engine, Base
 from app.routers import communities, campaigns
+from app.config import validate_runtime_config
 
+validate_runtime_config()
 # Automatically ensure tables are created
 Base.metadata.create_all(bind=engine)
 
