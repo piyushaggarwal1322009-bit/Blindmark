@@ -8,3 +8,7 @@ description = "Blindmark Phase 6C: Independent aggregator architecture for Prio3
 prio = "0.18.1-alpha.3"
 rand = "0.8"
 thiserror = "2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }

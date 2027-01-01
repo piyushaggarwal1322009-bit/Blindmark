@@ -4,8 +4,38 @@ use crate::config::ServiceConfig;
 use crate::error::ServiceError;
 use crate::http::{HttpRequest, HttpResponse};
 use crate::state::{HelperState, LeaderState};
+use crate::collector_service::CollectorService;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use blindmark_phase_6c::protocol::*;
+use serde::Deserialize;
+use serde_json::json;
 use std::sync::Arc;
+
+#[derive(Debug, Deserialize)]
+struct ClientReportBody {
+    report_id: String,
+    nonce: String,
+    public_share: String,
+    input_share: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct VerifierBody {
+    report_id: String,
+    verifier_share: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct BroadcastBody {
+    report_id: String,
+    verifier_message: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct CollectBody {
+    helper_share: String,
+    report_count: usize,
+}
 
 pub struct RouteHandler {
     config: ServiceConfig,
@@ -45,6 +75,18 @@ impl RouteHandler {
             ("GET", "/health") => self.handle_health(),
             ("GET", path) if path.starts_with("/tasks/") && path.ends_with("/status") => {
                 self.handle_task_status(req, path)
+            }
+            ("GET", path) if path.starts_with("/tasks/") && path.ends_with("/aggregate") => {
+                self.handle_aggregate(req, path)
+            }
+            ("POST", path) if path.starts_with("/tasks/") && path.ends_with("/collect") => {
+                self.handle_collect(req, path)
+            }
+            ("POST", path) if path.starts_with("/tasks/") && path.ends_with("/helper-verifier") => {
+                self.handle_helper_verifier(req, path)
+            }
+            ("POST", path) if path.starts_with("/tasks/") && path.ends_with("/verify") => {
+                self.handle_verifier_broadcast(req, path)
             }
             ("POST", path) if path.starts_with("/tasks/") && path.contains("/reports/") => {
                 self.handle_report_ingestion(req, path)
@@ -145,17 +187,117 @@ impl RouteHandler {
             return HttpResponse::from_status_and_body(s, b);
         }
 
-        // 4. Honest Status Reporting: Phase 6E provides HTTP service scaffolding only.
-        // Full cryptographic VDAF deserialization and multi-round verification are scheduled for Phase 6F.
-        // Returning HTTP 501 Not Implemented prevents clients from falsely believing their share was aggregated.
-        let (status, body) = ServiceError::NotImplemented(format!(
-            "Cryptographic report ingestion is not yet connected in Phase 6E scaffolding. Submission for task '{}' at aggregator {} was not processed into aggregate state.",
-            task_id, expected_id
-        ))
-        .to_http_status_and_body();
+        // Keep the legacy response for non-JSON scaffolding callers. Real clients use
+        // the bounded JSON/base64 contract below.
+        let report: ClientReportBody = match serde_json::from_slice(&req.body) {
+            Ok(report) => report,
+            Err(_) => {
+                let (status, body) = ServiceError::NotImplemented(format!(
+                    "Cryptographic report ingestion is not yet connected for legacy payloads; encoded client-report contract is required for task '{}' at aggregator {}.",
+                    task_id, expected_id
+                )).to_http_status_and_body();
+                return HttpResponse::from_status_and_body(status, body);
+            }
+        };
 
-        HttpResponse::from_status_and_body(status, body)
+        let client_report = match self.decode_client_report(report, expected_id) {
+            Ok(report) => report,
+            Err(error) => return self.bad_protocol(error),
+        };
+
+        if let Some(leader) = &self.leader_state {
+            match leader.aggregator.lock().unwrap().handle_client_report(client_report) {
+                Ok(()) => HttpResponse::from_status_and_body(202, "{\"status\":\"pending_helper_verification\"}".into()),
+                Err(error) => self.bad_protocol(error),
+            }
+        } else if let Some(helper) = &self.helper_state {
+            match helper.aggregator.lock().unwrap().handle_client_report(client_report) {
+                Ok(verifier) => HttpResponse::ok_json(format!(
+                    "{{\"status\":\"verifier_share_ready\",\"report_id\":\"{}\",\"verifier_share\":\"{}\"}}",
+                    verifier.report_id.0,
+                    URL_SAFE_NO_PAD.encode(verifier.verifier_share_encoded)
+                )),
+                Err(error) => self.bad_protocol(error),
+            }
+        } else {
+            self.bad_protocol(ProtocolError::InvalidMessage("service has no aggregator state".into()))
+        }
     }
+
+    fn handle_aggregate(&self, req: &HttpRequest, path: &str) -> HttpResponse {
+        if let Err(error) = self.verify_auth(req) { let (s, b) = error.to_http_status_and_body(); return HttpResponse::from_status_and_body(s, b); }
+        let parts: Vec<&str> = path.split('/').collect();
+        if parts.len() != 4 { return self.bad_request("Malformed aggregate route"); }
+        if let Err(error) = self.validate_task_id(parts[2]) { let (s, b) = error.to_http_status_and_body(); return HttpResponse::from_status_and_body(s, b); }
+        let result = if let Some(leader) = &self.leader_state { leader.aggregator.lock().unwrap().produce_aggregate_share() } else if let Some(helper) = &self.helper_state { helper.aggregator.lock().unwrap().produce_aggregate_share() } else { Err(ProtocolError::InvalidMessage("service has no aggregator state".into())) };
+        match result {
+            Ok(share) => HttpResponse::ok_json(json!({ "aggregator_id": share.agg_id.index(), "report_count": share.report_count, "aggregate_share": URL_SAFE_NO_PAD.encode(share.aggregate_share_encoded) }).to_string()),
+            Err(error) => self.bad_protocol(error),
+        }
+    }
+
+    fn handle_collect(&self, req: &HttpRequest, path: &str) -> HttpResponse {
+        if let Err(error) = self.verify_auth(req) { let (s, b) = error.to_http_status_and_body(); return HttpResponse::from_status_and_body(s, b); }
+        let parts: Vec<&str> = path.split('/').collect();
+        if parts.len() != 4 { return self.bad_request("Malformed collect route"); }
+        if let Err(error) = self.validate_task_id(parts[2]) { let (s, b) = error.to_http_status_and_body(); return HttpResponse::from_status_and_body(s, b); }
+        let Some(leader) = &self.leader_state else { return self.bad_request("collect is accepted only by the Leader"); };
+        let body: CollectBody = match serde_json::from_slice(&req.body) { Ok(body) => body, Err(_) => return self.bad_request("Body must be JSON collection data") };
+        let helper_share = match URL_SAFE_NO_PAD.decode(body.helper_share.as_bytes()) { Ok(bytes) => bytes, Err(_) => return self.bad_request("helper_share is not valid base64url") };
+        let leader_share = match leader.aggregator.lock().unwrap().produce_aggregate_share() { Ok(share) => share, Err(error) => return self.bad_protocol(error) };
+        if leader_share.report_count != body.report_count { return self.bad_request("report count does not match Leader aggregate"); }
+        let collector = match CollectorService::new() { Ok(collector) => collector, Err(error) => return self.bad_protocol(error) };
+        match collector.unshard_from_shares(&leader_share.aggregate_share_encoded, &helper_share, body.report_count) {
+            Ok(histogram) => HttpResponse::ok_json(json!({ "report_count": body.report_count, "histogram": histogram }).to_string()),
+            Err(error) => self.bad_protocol(error),
+        }
+    }
+
+    fn handle_helper_verifier(&self, req: &HttpRequest, path: &str) -> HttpResponse {
+        if let Err(error) = self.verify_auth(req) { let (s, b) = error.to_http_status_and_body(); return HttpResponse::from_status_and_body(s, b); }
+        let parts: Vec<&str> = path.split('/').collect();
+        if parts.len() != 6 { return self.bad_request("Malformed helper-verifier route"); }
+        if let Err(error) = self.validate_task_id(parts[2]) { let (s, b) = error.to_http_status_and_body(); return HttpResponse::from_status_and_body(s, b); }
+        let body: VerifierBody = match serde_json::from_slice(&req.body) { Ok(body) => body, Err(_) => return self.bad_request("Body must be JSON verifier-share data") };
+        if body.report_id != parts[4] { return self.bad_request("Report ID in path and body do not match"); }
+        let encoded = match URL_SAFE_NO_PAD.decode(body.verifier_share.as_bytes()) { Ok(bytes) => bytes, Err(_) => return self.bad_request("verifier_share is not valid base64url") };
+        let message = VerifierShareMessage { report_id: ReportId(body.report_id), agg_id: AggregatorId::Helper, verifier_share_encoded: encoded };
+        let Some(leader) = &self.leader_state else { return self.bad_request("helper-verifier is accepted only by the Leader"); };
+        match leader.aggregator.lock().unwrap().handle_helper_verifier_share(message) {
+            Ok(broadcast) => HttpResponse::ok_json(format!("{{\"status\":\"leader_verified\",\"report_id\":\"{}\",\"verifier_message\":\"{}\"}}", broadcast.report_id.0, URL_SAFE_NO_PAD.encode(broadcast.verifier_message_encoded))),
+            Err(error) => self.bad_protocol(error),
+        }
+    }
+
+    fn handle_verifier_broadcast(&self, req: &HttpRequest, path: &str) -> HttpResponse {
+        if let Err(error) = self.verify_auth(req) { let (s, b) = error.to_http_status_and_body(); return HttpResponse::from_status_and_body(s, b); }
+        let parts: Vec<&str> = path.split('/').collect();
+        if parts.len() != 6 { return self.bad_request("Malformed verify route"); }
+        if let Err(error) = self.validate_task_id(parts[2]) { let (s, b) = error.to_http_status_and_body(); return HttpResponse::from_status_and_body(s, b); }
+        let body: BroadcastBody = match serde_json::from_slice(&req.body) { Ok(body) => body, Err(_) => return self.bad_request("Body must be JSON verifier-message data") };
+        if body.report_id != parts[4] { return self.bad_request("Report ID in path and body do not match"); }
+        let encoded = match URL_SAFE_NO_PAD.decode(body.verifier_message.as_bytes()) { Ok(bytes) => bytes, Err(_) => return self.bad_request("verifier_message is not valid base64url") };
+        let message = VerifierMessageBroadcast { report_id: ReportId(body.report_id), verifier_message_encoded: encoded };
+        let Some(helper) = &self.helper_state else { return self.bad_request("verify is accepted only by the Helper"); };
+        match helper.aggregator.lock().unwrap().handle_verifier_message(message) {
+            Ok(()) => HttpResponse::ok_json("{\"status\":\"accepted\"}".into()),
+            Err(error) => self.bad_protocol(error),
+        }
+    }
+
+    fn decode_client_report(&self, body: ClientReportBody, expected_id: u8) -> Result<ClientReport, ProtocolError> {
+        if body.report_id.is_empty() || body.report_id.len() > 128 || !body.report_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') { return Err(ProtocolError::InvalidMessage("invalid report_id".into())); }
+        let nonce = URL_SAFE_NO_PAD.decode(body.nonce.as_bytes()).map_err(|_| ProtocolError::InvalidMessage("nonce is not valid base64url".into()))?;
+        if nonce.len() != NONCE_SIZE { return Err(ProtocolError::InvalidMessage("nonce must be 16 bytes".into())); }
+        let mut nonce_bytes = [0u8; NONCE_SIZE]; nonce_bytes.copy_from_slice(&nonce);
+        let public_share_encoded = URL_SAFE_NO_PAD.decode(body.public_share.as_bytes()).map_err(|_| ProtocolError::InvalidMessage("public_share is not valid base64url".into()))?;
+        let input_share_encoded = URL_SAFE_NO_PAD.decode(body.input_share.as_bytes()).map_err(|_| ProtocolError::InvalidMessage("input_share is not valid base64url".into()))?;
+        let target = match expected_id { 0 => AggregatorId::Leader, 1 => AggregatorId::Helper, _ => return Err(ProtocolError::InvalidMessage("invalid aggregator id".into())) };
+        Ok(ClientReport { report_id: ReportId(body.report_id), target, nonce: nonce_bytes, public_share_encoded, input_share_encoded })
+    }
+
+    fn bad_request(&self, message: &str) -> HttpResponse { let (s, b) = ServiceError::BadRequest(message.into()).to_http_status_and_body(); HttpResponse::from_status_and_body(s, b) }
+    fn bad_protocol(&self, error: ProtocolError) -> HttpResponse { let (s, b) = ServiceError::BadRequest(error.to_string()).to_http_status_and_body(); HttpResponse::from_status_and_body(s, b) }
 
     fn validate_task_id(&self, task_id: &str) -> Result<(), ServiceError> {
         if task_id.is_empty() {

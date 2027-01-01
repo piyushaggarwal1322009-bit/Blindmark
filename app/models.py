@@ -99,3 +99,21 @@ class AggregationResult(Base):
 
     campaign = relationship("Campaign", back_populates="results")
 
+
+class CampaignSubmission(Base):
+    """Accepted report metadata; cryptographic shares are never persisted here."""
+    __tablename__ = "campaign_submissions"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    campaign_id = Column(String(36), ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True)
+    report_id = Column(String(128), nullable=False)
+    token_nullifier = Column(String(64), nullable=False, unique=True, index=True)
+    state = Column(String(24), nullable=False, default="accepted")
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("campaign_id", "report_id", name="uq_campaign_submission_report"),
+    )
+
+    campaign = relationship("Campaign")
+

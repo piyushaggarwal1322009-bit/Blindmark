@@ -67,3 +67,9 @@ is NOT private yet. Do not use it with real data.
 ## License
 
 See the `LICENSE` file.
+
+## Secrets and API keys
+
+See [`docs/api-key-guide.md`](docs/api-key-guide.md) for when to introduce development and production credentials. Do not put real secrets in the frontend or commit them to the repository.
+
+See [`docs/deployment-checklist.md`](docs/deployment-checklist.md) before using real participant data.

@@ -73,10 +73,10 @@ export default function Overview() {
 
       <div className="overview-lower-grid">
         <section className="surface compact-panel">
-          <div className="panel-heading"><SectionTitle title="Recent tasks" detail="Demonstration workload" /><Link className="text-link" to="/tasks">All tasks <ChevronRight size={14} /></Link></div>
+          <div className="panel-heading"><SectionTitle title="Recent tasks" detail="Demonstration workload" /><Link className="text-link" to="/workspace/tasks">All tasks <ChevronRight size={14} /></Link></div>
           <div className="task-list">
             {demoTasks.slice(0, 4).map((task) => (
-              <Link to="/tasks" className="task-row" key={task.id}>
+              <Link to="/workspace/tasks" className="task-row" key={task.id}>
                 <span className="task-symbol"><Workflow size={15} /></span>
                 <span className="task-row-main"><strong>{task.name}</strong><small className="mono">{task.id}<span> · </span>{task.node}</small></span>
                 <span className="task-row-status">{task.progress !== null && <span className="task-progress"><ProgressBar value={task.progress} />{task.progress}%</span>}<StateBadge value={task.status} /></span>
@@ -85,7 +85,7 @@ export default function Overview() {
           </div>
         </section>
         <section className="surface compact-panel">
-          <div className="panel-heading"><SectionTitle title="Recent activity" detail="Synthetic event stream" /><Link className="text-link" to="/activity">View activity <ChevronRight size={14} /></Link></div>
+          <div className="panel-heading"><SectionTitle title="Recent activity" detail="Synthetic event stream" /><Link className="text-link" to="/workspace/activity">View activity <ChevronRight size={14} /></Link></div>
           <div className="activity-list compact-activity">
             {demoActivity.slice(0, 5).map((event) => (
               <div className="activity-row" key={event.id}>

@@ -1,0 +1,13 @@
+[package]
+name = "blindmark-wasm-client"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+blindmark-phase-6c = { path = "../phase_6c" }
+base64 = "0.22"
+serde_json = "1.0"
+wasm-bindgen = { version = "=0.2.105", features = ["serde-serialize"] }

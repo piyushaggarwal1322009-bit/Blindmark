@@ -9,6 +9,16 @@ pub const MAX_PAYLOAD_BYTES: usize = 65536;
 /// WARNING: Development only. Production requires mutual TLS (mTLS) with client certs.
 pub const DEV_SERVICE_KEY: &str = "dev-aggregator-secret-key-blindmark";
 
+fn configured_auth_key() -> String {
+    if let Ok(key) = std::env::var("BLINDMARK_AGGREGATOR_API_KEY") {
+        return key;
+    }
+    if matches!(std::env::var("BLINDMARK_ENV").as_deref(), Ok("production") | Ok("staging")) {
+        panic!("BLINDMARK_AGGREGATOR_API_KEY is required outside development");
+    }
+    DEV_SERVICE_KEY.into()
+}
+
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
     pub host: String,
@@ -25,7 +35,7 @@ impl ServiceConfig {
             port: 8001,
             aggregator_id: AggregatorId::Leader,
             max_payload_bytes: MAX_PAYLOAD_BYTES,
-            auth_key: DEV_SERVICE_KEY.into(),
+            auth_key: configured_auth_key(),
         }
     }
 
@@ -35,7 +45,7 @@ impl ServiceConfig {
             port: 8002,
             aggregator_id: AggregatorId::Helper,
             max_payload_bytes: MAX_PAYLOAD_BYTES,
-            auth_key: DEV_SERVICE_KEY.into(),
+            auth_key: configured_auth_key(),
         }
     }
 }

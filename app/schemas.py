@@ -106,3 +106,25 @@ class ResultResponse(BaseModel):
     release_status: str
     released_at: Optional[datetime] = None
     message: Optional[str] = None
+
+class CampaignStatusResponse(BaseModel):
+    campaign_id: str
+    status: str
+    participant_count: int
+    minimum_participants: int
+    threshold_reached: bool
+    results_available: bool
+
+class PrivateSubmissionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(..., min_length=16)
+    report_id: str = Field(..., min_length=1, max_length=128)
+    nonce: str = Field(..., min_length=1, max_length=128)
+    public_share: str = Field(..., min_length=1, max_length=200000)
+    leader_input_share: str = Field(..., min_length=1, max_length=200000)
+    helper_input_share: str = Field(..., min_length=1, max_length=200000)
+
+class PrivateSubmissionResponse(BaseModel):
+    campaign_id: str
+    report_id: str
+    state: str
