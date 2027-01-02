@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Campaign, CampaignSubmission, CampaignToken
 from app.services.token_service import hash_token, redeem_campaign_token
+from app.services.mtls import tls_context_for_url
 
 
 @dataclass
@@ -31,7 +32,7 @@ def _post(url: str, body: dict) -> dict:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=5) as response:
+        with urllib.request.urlopen(request, timeout=5, context=tls_context_for_url(url)) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")
