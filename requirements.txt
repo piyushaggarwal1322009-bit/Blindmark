@@ -1,5 +1,6 @@
 fastapi
-starlette<0.47
+starlette>=0.47.1,<0.48
+httpx
 uvicorn
 requests
 sqlalchemy>=2.0
