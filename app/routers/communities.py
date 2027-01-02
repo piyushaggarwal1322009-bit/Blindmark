@@ -1,16 +1,18 @@
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Community
 from app.schemas import CommunityCreate, CommunityResponse
 from app.auth import require_admin, AuthPrincipal
+from app.services.audit_service import record_audit
 
 router = APIRouter(prefix="/api/communities", tags=["Communities"])
 
 @router.post("", response_model=CommunityResponse, status_code=status.HTTP_201_CREATED)
 def create_community(
     payload: CommunityCreate,
+    request: Request,
     db: Session = Depends(get_db),
     admin: AuthPrincipal = Depends(require_admin)
 ):
@@ -28,6 +30,7 @@ def create_community(
     db.add(community)
     db.commit()
     db.refresh(community)
+    record_audit(db, "community.create", actor=admin.identifier, ip_address=request.client.host if request.client else None, metadata={"community_id": community.id})
     return community
 
 @router.get("/{community_id}", response_model=CommunityResponse)
