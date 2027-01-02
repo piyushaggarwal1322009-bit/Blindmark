@@ -1,9 +1,10 @@
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
-const campaignId = import.meta.env.VITE_CAMPAIGN_ID || '';
+const urlCampaignId = new URLSearchParams(window.location.search).get('campaign')?.trim() || '';
+const campaignId = urlCampaignId || import.meta.env.VITE_CAMPAIGN_ID || '';
 const leaderUrl = (import.meta.env.VITE_LEADER_URL || '/leader').replace(/\/$/, '');
 const helperUrl = (import.meta.env.VITE_HELPER_URL || '/helper').replace(/\/$/, '');
 
-export const apiConfig = { enabled: Boolean(baseUrl && campaignId), baseUrl, campaignId, submissionEnabled: import.meta.env.VITE_SUBMISSION_ENABLED === 'true' };
+export const apiConfig = { backendEnabled: Boolean(baseUrl), enabled: Boolean(baseUrl && campaignId), baseUrl, campaignId, submissionEnabled: import.meta.env.VITE_SUBMISSION_ENABLED === 'true' };
 async function request(path) { const response = await fetch(`${baseUrl}${path}`, { headers: { Accept: 'application/json' } }); if (!response.ok) throw new Error(`Backend returned HTTP ${response.status}`); return response.json(); }
 export const getCampaign = () => request(`/api/campaigns/${encodeURIComponent(campaignId)}`);
 export const getResults = () => request(`/api/campaigns/${encodeURIComponent(campaignId)}/results`);
