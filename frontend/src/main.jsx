@@ -1,6 +1,7 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import './theme.css';
 import { adminLogin, adminLogout, apiConfig, createCampaign, createCommunity, getCampaign, getResults, getStatus, issueToken, registerEligibility, submitCampaignReport } from './api';
 import { createPrivateShares } from './wasmClient';
 
@@ -126,8 +127,22 @@ function App() {
       {step === 'submit' && <div className="narrow-panel"><button className="back" onClick={() => setStep('home')}>← Back to campaign</button><p className="eyebrow">YOUR PRIVATE SUBMISSION</p><h1>Choose your<br /><em>answer range.</em></h1><p className="lede">BlindMark records a bucket, not your exact number. Your browser will create the private shares locally.</p><form onSubmit={submit} className="submission-form"><label htmlFor="bucket">Your range <span>({active.category || 'campaign bucket'})</span></label><select id="bucket" value={bucket} onChange={(event) => setBucket(event.target.value)}><option value="">Choose a range</option>{buckets.map((label, index) => <option value={index} key={label}>{label}</option>)}</select>{apiConfig.submissionEnabled && <><label htmlFor="token" className="token-label">Campaign token</label><input className="token-input" id="token" value={token} onChange={(event) => setToken(event.target.value)} placeholder="Paste your one-time token" autoComplete="off" /></>}<p className="field-help">The exact range choice is converted into a one-hot cryptographic report before it leaves your browser.</p>{shardError && <div className="notice error">{shardError}</div>}<button className="primary full" type="submit" disabled={bucket === '' || sharding || (apiConfig.submissionEnabled && token.length < 16)}>{sharding ? 'Preparing private shares…' : <>Submit privately <span>→</span></>}</button></form></div>}
       {step === 'submitted' && <div className="narrow-panel confirmation"><div className="success-icon">✓</div><p className="eyebrow">{apiConfig.submissionEnabled ? 'SUBMISSION ACCEPTED' : 'PRIVATE SHARES CREATED'}</p><h1>Your answer is<br /><em>{apiConfig.submissionEnabled ? 'counted privately.' : 'ready to send.'}</em></h1><p className="lede">Two separate cryptographic shares were created in your browser. They do not reveal your selected range by themselves.</p><div className="notice">{sharesReady ? (apiConfig.submissionEnabled ? 'The Leader and Helper accepted the verified submission.' : 'The shares are ready. Enable the development submission flag to deliver them to the local aggregators.') : 'No shares were created.'}</div>{receipt && <div className="receipt-card"><span>Private receipt</span><code>{receipt}</code><small>This receipt is saved only on this device. It does not contain your answer.</small></div>}<button className="secondary full" onClick={() => setStep('home')}>Return to campaign</button></div>}
       </>}
-    </section><footer><span>BlindMark</span><span>Built for useful answers, not personal data.</span></footer>
+    </section><SiteFooter onNavigate={() => { setStep('home'); setAdminMode(false); }} />
   </main>;
+}
+function SiteFooter({ onNavigate }) {
+  const privacyDialog = useRef(null);
+  return <footer className="site-footer">
+    <div className="footer-main">
+      <div className="footer-brand"><a className="brand" href="#top" onClick={onNavigate}><img src="/blindmark.svg" width="38" height="38" alt="" /><span>BlindMark<span className="brand-dot">.</span></span></a><p>Honest answers. Private by design.<br />Community benchmarks for everyone.</p></div>
+      <div className="footer-explore"><h2>Explore</h2><a href="#idea" onClick={onNavigate}>About BlindMark</a><a href="#how-it-works" onClick={onNavigate}>How it works</a><button onClick={() => privacyDialog.current?.showModal()}>Privacy policy</button><a href="https://github.com/piyushaggarwal1322009-bit/Blindmark" target="_blank" rel="noreferrer">Project repository ↗</a></div>
+      <div className="footer-note"><span aria-hidden="true">◇</span><p>Built around private answers,<br />useful insights and trust.</p></div>
+    </div>
+    <div className="footer-bottom"><span>© {new Date().getFullYear()} BLINDMARK</span><span>PRIVATE COMMUNITY BENCHMARKS</span><a href="#top" onClick={onNavigate}>BACK TO TOP ↑</a></div>
+    <dialog className="privacy-dialog" ref={privacyDialog} onClick={(event) => { if (event.target === event.currentTarget) privacyDialog.current.close(); }}>
+      <div><p className="eyebrow">BLINDMARK</p><h2>Privacy policy</h2><p>BlindMark is designed to collect private contributions and release group results only after the campaign’s minimum participation threshold is met.</p><p>Submission receipts and selected ranges may be stored in your browser’s local storage. You can remove them by clearing this site’s data in your browser settings.</p><p>Administrators manage campaigns and participant access. For questions about a campaign’s data handling or retention, contact its organizer.</p><button className="secondary" onClick={() => privacyDialog.current.close()}>Close</button></div>
+    </dialog>
+  </footer>;
 }
 function Info({ number, title, text }) { return <article className="info"><div className={`workflow-art art-${number}`} aria-hidden="true"><i /><i /><i /></div><span>STEP {number}</span><h3>{title}</h3><p>{text}</p></article>; }
 createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>);
