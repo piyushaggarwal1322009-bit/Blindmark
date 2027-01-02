@@ -13,6 +13,7 @@ def validate_runtime_config() -> None:
         "BLINDMARK_LEADER_URL": os.getenv("BLINDMARK_LEADER_URL"),
         "BLINDMARK_HELPER_URL": os.getenv("BLINDMARK_HELPER_URL"),
         "BLINDMARK_VERIFY_KEY_HEX": os.getenv("BLINDMARK_VERIFY_KEY_HEX"),
+        "BLINDMARK_ADMIN_SESSION_SECRET": os.getenv("BLINDMARK_ADMIN_SESSION_SECRET"),
     }
     missing = [name for name, value in required.items() if not value]
     if missing:
