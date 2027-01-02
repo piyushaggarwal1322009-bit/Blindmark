@@ -1,5 +1,5 @@
 fastapi
-starlette>=0.47.1,<0.48
+starlette>=1.1.0
 httpx
 uvicorn
 requests
