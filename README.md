@@ -73,3 +73,10 @@ See the `LICENSE` file.
 See [`docs/api-key-guide.md`](docs/api-key-guide.md) for when to introduce development and production credentials. Do not put real secrets in the frontend or commit them to the repository.
 
 See [`docs/deployment-checklist.md`](docs/deployment-checklist.md) before using real participant data.
+
+See [`docs/admin-console.md`](docs/admin-console.md) for the development admin console and credential boundary.
+
+## Local container topology
+
+The development container stack is documented in [docs/deployment-compose.md](docs/deployment-compose.md). It runs the frontend, FastAPI gateway, Leader, and Helper as separate services.
+
