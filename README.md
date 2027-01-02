@@ -88,6 +88,8 @@ See [`docs/vercel-deployment.md`](docs/vercel-deployment.md) for frontend previe
 
 See [`docs/security-audit.md`](docs/security-audit.md) for the production configuration audit.
 
+See [`docs/render-deployment.md`](docs/render-deployment.md) for the Render staging backend deployment.
+
 Dependency vulnerability checks run in CI; see [`docs/dependency-security.md`](docs/dependency-security.md).
 
 Weekly dependency update reports run through [`.github/workflows/dependency-update-check.yml`](.github/workflows/dependency-update-check.yml).
