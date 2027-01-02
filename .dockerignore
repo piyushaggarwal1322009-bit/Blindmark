@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+*.key
+*.pem
+__pycache__
+.pytest_cache
+.venv
+node_modules
+frontend/dist
+target
+*.db
+frontend-legacy
+.tokguard
