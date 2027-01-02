@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import Base, get_db
 from app.main import app
-from app.models import Campaign, CampaignToken, Community, CampaignEligibility
+from app.models import AuditEvent, Campaign, CampaignToken, Community, CampaignEligibility
 from app.services.token_service import hash_token
 from app.auth import ADMIN_API_KEY, AGGREGATOR_API_KEY
 
