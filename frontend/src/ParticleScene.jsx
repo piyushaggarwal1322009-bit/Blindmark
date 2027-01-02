@@ -6,6 +6,38 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 
 const random = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
+function sampleLogo() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
+  const paths = [
+    'M12 7.5 37 17a3 3 0 0 1 .8 5.1L15 40.3a3 3 0 0 1-4.8-2.3L9 10.7a3 3 0 0 1 3-3.2Z',
+    'm35 8-21 14.5a3 3 0 0 0 .2 5.1L35 40a3 3 0 0 0 4.5-2.8L39 10.5a3 3 0 0 0-4-2.5Z',
+  ].map(d => {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+    return path;
+  });
+  document.body.appendChild(svg);
+  try {
+    const lengths = paths.map(path => path.getTotalLength());
+    const samples = paths.map((path, index) => {
+      const n = 4096, length = lengths[index];
+      const points = Array.from({ length: n }, (_, i) => path.getPointAtLength(length * i / n));
+      return points.map((point, i) => {
+        const before = points[(i + n - 1) % n], after = points[(i + 1) % n];
+        const dx = after.x - before.x, dy = after.y - before.y;
+        const magnitude = Math.hypot(dx, dy) || 1;
+        return [point.x, point.y, -dy / magnitude, dx / magnitude];
+      });
+    });
+    return { samples, firstShare: lengths[0] / (lengths[0] + lengths[1]) };
+  } finally { svg.remove(); }
+}
+
 export default function ParticleScene({ scene, timeline, track }) {
   const host = useRef(null);
   const inputs = useRef(null);
@@ -30,13 +62,23 @@ export default function ParticleScene({ scene, timeline, track }) {
     element.appendChild(renderer.domElement);
     geometry = new THREE.BufferGeometry();
     const seeds = new Float32Array(count * 4);
+    const logo = sampleLogo();
+    const logoPoints = new Float32Array(count * 2);
     for (let i = 0; i < count; i++) {
       seeds[i * 4] = random(i + 1);
       seeds[i * 4 + 1] = random(i + 170001);
       seeds[i * 4 + 2] = random(i + 340001);
       seeds[i * 4 + 3] = random(i + 510001);
+      const pathIndex = seeds[i * 4 + 2] < logo.firstShare ? 0 : 1;
+      const points = logo.samples[pathIndex];
+      const point = points[Math.floor(seeds[i * 4 + 1] * points.length) % points.length];
+      const grain = seeds[i * 4 + 3] * 2 - 1;
+      const offset = Math.sign(grain) * Math.pow(Math.abs(grain), 1.7) * (pathIndex === 0 ? 1.2 : .9);
+      logoPoints[i * 2] = point[0] + point[2] * offset;
+      logoPoints[i * 2 + 1] = point[1] + point[3] * offset;
     }
     geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 4));
+    geometry.setAttribute('logoPoint', new THREE.BufferAttribute(logoPoints, 2));
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     const uniforms = {
       weights: { value: new THREE.Vector4(1, 0, 0, 0) }, time: { value: 0 },
@@ -47,6 +89,7 @@ export default function ParticleScene({ scene, timeline, track }) {
       uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `
         attribute vec4 seed;
+        attribute vec2 logoPoint;
         uniform vec4 weights;
         uniform float time, aspect, ratio, timeline, radius;
         uniform vec2 pointer;
@@ -81,15 +124,11 @@ export default function ParticleScene({ scene, timeline, track }) {
           return vec3(p + mix(vec2(.36,.54),vec2(0.,-.04),timeline),0.);
         }
         vec3 mark(float t) {
-          float edge = seed.x*3.;
-          float side = floor(edge), f = fract(edge);
-          float turn = seed.z>.5 ? .35 : -.35;
-          float a = side*2.*PI/3.-PI/2.+turn;
-          float b = (side+1.)*2.*PI/3.-PI/2.+turn;
-          vec2 p = mix(vec2(cos(a),sin(a)),vec2(cos(b),sin(b)),f)*(.43+(seed.w-.5)*.025);
-          p.x *= cos(sin(t*.698)*.28);
-          p *= 1.+.025*sin(t*1.047);
-          return vec3(p,(seed.z-.5)*.05);
+          float scale = min(.76 / 32.8, 1.5 * aspect / 30.8);
+          vec2 p = vec2(logoPoint.x - 24.4, 23.9 - logoPoint.y) * scale;
+          float sway = sin(t * 2. * PI / 9.) * (8. * PI / 180.);
+          p *= 1. + .02 * sin(t * 2. * PI / 6.);
+          return vec3(p.x * cos(sway), p.y - .06, -p.x * sin(sway));
         }
         void main() {
           vec4 k = max(weights,0.);
@@ -107,10 +146,16 @@ export default function ParticleScene({ scene, timeline, track }) {
           float crescent = pow(max(0.,cos(holeAngle+.65)),5.) * (1.-smoothstep(.05,.5,seed.y));
           light = mix(light,crescent,k.z);
           tint = mix(vec3(.20,.24,.52),vec3(.78,.83,1.),light);
-          tint = mix(tint,mix(vec3(.18,.48,.95),vec3(.85,.75,1.),smoothstep(-.4,.4,p.y)),k.w);
+          float gradient = clamp(dot(logoPoint - vec2(7.,4.),vec2(35.,40.)) / 2825.,0.,1.);
+          vec3 logoTint = gradient < .48
+            ? mix(vec3(.8941,.9137,1.),vec3(.6549,.698,1.),gradient/.48)
+            : mix(vec3(.6549,.698,1.),vec3(.4431,.3922,.9216),(gradient-.48)/.52);
+          tint = mix(tint,logoTint,k.w);
           alpha = (.25+seed.w*.42+light*.4)*(1.+.12*sin(time*(1.25+seed.z*1.8)+seed.x*30.));
+          alpha = mix(alpha, (.25+seed.w*.30)*(1.+.12*sin(time*1.8+seed.x*30.)), k.w);
           alpha *= mix(1.,smoothstep(0.,.08,fract(seed.y+time*.012))*(1.-smoothstep(.85,1.,fract(seed.y+time*.012))),k.x);
           gl_PointSize = (.65+seed.w*1.15+light*.75)*ratio;
+          gl_PointSize = mix(gl_PointSize,(.55+seed.w*.65)*ratio,k.w);
         }`,
       fragmentShader: `
         varying vec3 tint; varying float alpha;
