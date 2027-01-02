@@ -4,194 +4,203 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-function random(n) {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-}
+const random = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
-export default function ParticleScene({ scene, timeline }) {
+export default function ParticleScene({ scene, timeline, track }) {
   const host = useRef(null);
-  const inputs = useRef({ scene, timeline });
-  inputs.current = { scene, timeline };
+  const inputs = useRef(null);
+  inputs.current = { scene, timeline, track };
   useEffect(() => {
     const element = host.current;
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ alpha: false, antialias: false, powerPreference: 'high-performance' });
-    } catch {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let renderer, composer, bloom, geometry, material, observer, resizer;
+    let frame = 0, last = 0, time = 0, visible = true, slow = 0, quality = 0, average = 16;
+    const weights = [1, 0, 0, 0], velocity = [0, 0, 0, 0];
+    const pointer = new THREE.Vector2(10, 10), desired = new THREE.Vector2(10, 10);
+    function fallback() {
       element.classList.add('particle-fallback');
-      return;
+      const t = inputs.current.timeline.current;
+      if (inputs.current.track.current) inputs.current.track.current.style.transform = 'translateX(' + (-t.target * t.travel) + 'px)';
     }
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const touch = window.matchMedia('(pointer: coarse)');
-    const count = window.innerWidth < 768 ? 35000 : 120000;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); }
+    catch { fallback(); return; }
+    const count = innerWidth < 768 ? 28000 : 70000;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
     renderer.setClearColor(0x000000);
     element.appendChild(renderer.domElement);
-    const world = new THREE.Scene();
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 10);
-    camera.position.z = 2;
-    const geometry = new THREE.BufferGeometry();
-    const shapes = Array.from({ length: 4 }, () => new Float32Array(count * 3));
-    const seeds = new Float32Array(count * 2);
+    geometry = new THREE.BufferGeometry();
+    const seeds = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
-      const a = random(i + 1) * Math.PI * 2;
-      const r = random(i + 170001);
-      const j = random(i + 340001) - .5;
-      const arm = i % 2;
-      const theta = a;
-      const radius = i % 9 === 0 ? r * 1.55 : 1.20 + arm * .12 - Math.pow(r, 2.6) * .27 + j * .035;
-      const gx = Math.cos(theta) * radius;
-      const gy = Math.sin(theta) * radius * .46;
-      shapes[0].set([gx * .966 - gy * .259, gx * .259 + gy * .966, 0], i * 3);
-      const starR = Math.pow(r, 2.7) * .76;
-      const filament = Math.floor(a * 95) / 95 + j * .009 + Math.sin(r * 13 + a * 9) * .035;
-      shapes[1].set([Math.cos(filament) * starR, Math.sin(filament) * starR, 0], i * 3);
-      const vr = .32 + Math.pow(r, .8) * 1.05;
-      const va = a + r * 5.8;
-      shapes[2].set([Math.cos(va) * vr, Math.sin(va) * vr * .72, 0], i * 3);
-      const turn = i % 2 ? .35 : -.35;
-      const edge = a / (Math.PI * 2) * 3;
-      const side = Math.floor(edge), f = edge - side;
-      const t0 = side * Math.PI * 2 / 3 - Math.PI / 2 + turn;
-      const t1 = (side + 1) * Math.PI * 2 / 3 - Math.PI / 2 + turn;
-      const size = .43 + j * .025;
-      shapes[3].set([(Math.cos(t0) * (1 - f) + Math.cos(t1) * f) * size,
-        (Math.sin(t0) * (1 - f) + Math.sin(t1) * f) * size, j * .08], i * 3);
-      seeds[i * 2] = random(i + 510001);
-      seeds[i * 2 + 1] = r;
+      seeds[i * 4] = random(i + 1);
+      seeds[i * 4 + 1] = random(i + 170001);
+      seeds[i * 4 + 2] = random(i + 340001);
+      seeds[i * 4 + 3] = random(i + 510001);
     }
-    shapes.forEach((shape, i) => geometry.setAttribute('shape' + i, new THREE.BufferAttribute(shape, 3)));
-    // Three.js uses position to determine the draw count for point geometry.
-    geometry.setAttribute('position', new THREE.BufferAttribute(shapes[0], 3));
-    const source = new Float32Array(shapes[0]);
-    const sourceAttribute = new THREE.BufferAttribute(source, 3);
-    geometry.setAttribute('sourcePosition', sourceAttribute);
-    geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 2));
+    geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 4));
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     const uniforms = {
-      fromShape: { value: 0 }, toShape: { value: 0 }, blend: { value: 1 },
-      aspect: { value: 1 }, time: { value: 0 }, sceneTime: { value: 0 },
-      pointer: { value: new THREE.Vector2(10, 10) }, pointerRadius: { value: .12 },
-      pixelRatio: { value: renderer.getPixelRatio() },
+      weights: { value: new THREE.Vector4(1, 0, 0, 0) }, time: { value: 0 },
+      aspect: { value: 1 }, ratio: { value: renderer.getPixelRatio() },
+      timeline: { value: 0 }, pointer: { value: pointer }, radius: { value: .08 },
     };
-    const material = new THREE.ShaderMaterial({
+    material = new THREE.ShaderMaterial({
       uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `
-        attribute vec3 shape0; attribute vec3 shape1; attribute vec3 shape2; attribute vec3 shape3;
-        attribute vec3 sourcePosition;
-        attribute vec2 seed;
-        uniform float fromShape, toShape, blend, aspect, time, sceneTime, pointerRadius, pixelRatio;
+        attribute vec4 seed;
+        uniform vec4 weights;
+        uniform float time, aspect, ratio, timeline, radius;
         uniform vec2 pointer;
-        varying vec3 tint; varying float opacity;
-        vec3 shape(float n) {
-          if (n < .5) return shape0;
-          if (n < 1.5) return shape1;
-          if (n < 2.5) return shape2;
-          return shape3;
+        varying vec3 tint; varying float alpha;
+        const float PI = 3.14159265;
+        vec3 galaxy(float t) {
+          float arm = floor(seed.z * 2.);
+          float s = fract(seed.y + t * .012);
+          float jitter = seed.x < .55 ? (seed.w-.5)*.024 :
+            seed.x < .90 ? -seed.w*.14 : (seed.w-.5)*.5;
+          float theta = arm*PI + s*4.4 + t*.2244;
+          float breathe = 1. + .085*sin(t*.8976 + arm*1.1) + .025*sin(t*1.4612+s*6.);
+          float r = (.62 + .66*pow(s,.9) + jitter)*breathe;
+          vec2 p = vec2(cos(theta),sin(theta))*r;
+          p.y *= .46;
+          p = mat2(.971, .238, -.238, .971)*p;
+          p *= max(aspect,.9)/1.6*1.5;
+          return vec3(p,0.);
+        }
+        vec3 starburst(float t) {
+          float r = fract(seed.y + t*.025);
+          float a = floor(seed.x*450.)/450.*2.*PI + (seed.w-.5)*.018;
+          a += t*2.*PI/90.;
+          float d = pow(r,2.4)*.76*(1.+.07*sin(t*1.57)+.07*sin(a*9.+t));
+          return vec3(vec2(cos(a),sin(a))*d + vec2(0.,.02),0.);
+        }
+        vec3 blackHole(float t) {
+          float r = .26 + fract(seed.y-t*.012)*1.02;
+          float a = seed.x*2.*PI + seed.y*5.8 + t*.22/(.4+r);
+          float pulse = 1.+.04*sin(t*1.0472);
+          vec2 p = vec2(cos(a),sin(a))*r*pulse;
+          return vec3(p + mix(vec2(.36,.54),vec2(0.,-.04),timeline),0.);
+        }
+        vec3 mark(float t) {
+          float edge = seed.x*3.;
+          float side = floor(edge), f = fract(edge);
+          float turn = seed.z>.5 ? .35 : -.35;
+          float a = side*2.*PI/3.-PI/2.+turn;
+          float b = (side+1.)*2.*PI/3.-PI/2.+turn;
+          vec2 p = mix(vec2(cos(a),sin(a)),vec2(cos(b),sin(b)),f)*(.43+(seed.w-.5)*.025);
+          p.x *= cos(sin(t*.698)*.28);
+          p *= 1.+.025*sin(t*1.047);
+          return vec3(p,(seed.z-.5)*.05);
         }
         void main() {
-          vec3 destination = shape(toShape);
-          if (toShape > 1.5 && toShape < 2.5)
-            destination.xy += mix(vec2(.36, .54), vec2(0., -.04), sceneTime);
-          vec3 p = mix(sourcePosition, destination, blend);
-          float scatter = sin(blend * 3.14159265);
-          p.xy += vec2(cos(seed.x * 62.8), sin(seed.x * 91.7)) * scatter * .24;
-          float angle = sin(time * .16) * .025;
-          if (toShape > 2.5 && blend > .99) angle = sin(time * .22) * .16;
-          p.xy = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * p.xy;
-          vec2 screen = vec2(p.x / aspect, p.y);
-          vec2 delta = screen - pointer;
-          float d = length(delta * vec2(aspect, 1.));
-          if (d < pointerRadius && d > .0001)
-            screen += normalize(delta) * pow(1. - d / pointerRadius, 2.) * .055;
-          gl_Position = vec4(screen, 0., 1.);
-          float light = pow(max(0., cos(seed.y * 11. + seed.x * 4. - time * .4)), 8.);
-          if (toShape < .5) {
-            float orbitAngle = atan(shape0.y * 2.1, shape0.x);
-            light = pow(max(0., cos(orbitAngle - .65 - sin(time * .12) * .2)), 6.) * .72;
-          }
-          if (toShape > 1.5 && toShape < 2.5) {
-            float edge = atan(shape2.y, shape2.x);
-            light = pow(max(0., cos(edge + .65)), 5.) * (1. - smoothstep(.35, .9, length(shape2.xy)));
-          }
-          tint = mix(vec3(.20,.24,.52), vec3(.78,.83,1.), light);
-          if (toShape > 2.5) tint = mix(vec3(.18,.48,.95), vec3(.85,.75,1.), smoothstep(-.4,.4,p.y));
-          opacity = .25 + seed.x * .42 + light * .40;
-          if (toShape > .5 && toShape < 1.5)
-            opacity *= 1. - smoothstep(.55, 1., seed.y);
-          if (toShape > 1.5 && toShape < 2.5) opacity *= 1. - smoothstep(.65, 1., seed.y);
-          gl_PointSize = ( .65 + seed.x * 1.15 + light * .75 ) * pixelRatio;
+          vec4 k = max(weights,0.);
+          k /= max(dot(k,vec4(1.)),.0001);
+          vec3 p = galaxy(time)*k.x + starburst(time)*k.y + blackHole(time)*k.z + mark(time)*k.w;
+          float burst = clamp(1.-dot(k,k),0.,.75);
+          p.xy += vec2(cos(seed.x*62.8318),sin(seed.x*62.8318))*burst*(.18+.42*seed.y);
+          vec2 screen = vec2(p.x/aspect,p.y);
+          vec2 delta = screen-pointer;
+          float d = length(delta*vec2(aspect,1.));
+          if (d < radius && d > .0001) screen += normalize(delta)*pow(1.-d/radius,2.)*.055;
+          gl_Position = vec4(screen,0.,1.);
+          float light = pow(max(0.,cos(seed.x*11.-time*.4)),8.);
+          float holeAngle = seed.x*2.*PI + seed.y*5.8 + time*.22/(.66+seed.y);
+          float crescent = pow(max(0.,cos(holeAngle+.65)),5.) * (1.-smoothstep(.05,.5,seed.y));
+          light = mix(light,crescent,k.z);
+          tint = mix(vec3(.20,.24,.52),vec3(.78,.83,1.),light);
+          tint = mix(tint,mix(vec3(.18,.48,.95),vec3(.85,.75,1.),smoothstep(-.4,.4,p.y)),k.w);
+          alpha = (.25+seed.w*.42+light*.4)*(1.+.12*sin(time*(1.25+seed.z*1.8)+seed.x*30.));
+          alpha *= mix(1.,smoothstep(0.,.08,fract(seed.y+time*.012))*(1.-smoothstep(.85,1.,fract(seed.y+time*.012))),k.x);
+          gl_PointSize = (.65+seed.w*1.15+light*.75)*ratio;
         }`,
       fragmentShader: `
-        varying vec3 tint; varying float opacity;
+        varying vec3 tint; varying float alpha;
         void main() {
-          float d = length(gl_PointCoord - vec2(.5));
-          if (d > .5) discard;
-          gl_FragColor = vec4(tint, opacity * (1. - smoothstep(.12, .5, d)));
+          float d=length(gl_PointCoord-vec2(.5));
+          if(d>.5) discard;
+          gl_FragColor=vec4(tint,alpha*(1.-smoothstep(.12,.5,d)));
         }`,
     });
-    world.add(new THREE.Points(geometry, material));
-    const composer = new EffectComposer(renderer);
-    const renderPass = new RenderPass(world, camera);
-    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .45, .35, .85);
-    composer.addPass(renderPass); composer.addPass(bloom);
-    let frame = 0, visible = true, current = 0, target = 0, started = 0, last = 0;
-    const pointer = new THREE.Vector2(10, 10);
-    const desired = new THREE.Vector2(10, 10);
-    function move(event) {
-      if (touch.matches || reduced.matches) return;
-      const rect = element.getBoundingClientRect();
-      desired.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
-    }
-    function leave() { desired.set(10, 10); }
+    const world = new THREE.Scene();
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    world.add(points);
+    const camera = new THREE.OrthographicCamera(-1,1,1,-1,0,10);
+    camera.position.z = 2;
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(world,camera));
+    bloom = new UnrealBloomPass(new THREE.Vector2(1,1),.45,.35,.85);
+    composer.addPass(bloom);
     function resize() {
       const { width, height } = element.getBoundingClientRect();
       if (!width || !height) return;
-      uniforms.aspect.value = width / height;
-      renderer.setSize(width, height); composer.setSize(width, height);
+      uniforms.aspect.value = width/height;
+      renderer.setSize(width,height);
+      composer.setSize(width,height);
+      bloom.setSize(width * renderer.getPixelRatio() / 2,height * renderer.getPixelRatio() / 2);
     }
+    function move(e) {
+      if (reduced.matches || matchMedia('(pointer: coarse)').matches) return;
+      const rect = element.getBoundingClientRect();
+      desired.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
+    }
+    function leave() { desired.set(10,10); }
     function animate(now) {
       frame = 0;
-      const next = inputs.current.scene;
-      if (next !== target) {
-        const previous = shapes[target];
-        const amount = uniforms.blend.value;
-        for (let i = 0; i < source.length; i++) {
-          source[i] += (previous[i] - source[i]) * amount;
-        }
-        sourceAttribute.needsUpdate = true;
-        current = target;
-        target = next;
-        started = now;
-        uniforms.fromShape.value = current;
-        uniforms.toShape.value = target;
-      }
-      const t = reduced.matches || !started ? 1 : Math.min(1, (now - started) / 800);
-      uniforms.blend.value = t * t * (3 - 2 * t);
-      uniforms.time.value = reduced.matches ? 0 : now / 1000;
-      uniforms.sceneTime.value = inputs.current.timeline.current;
-      uniforms.pointerRadius.value = target === 1 ? .14 : target === 2 ? .05 : .08;
-      pointer.lerp(desired, .12);
-      uniforms.pointer.value.copy(pointer);
-      composer.render();
+      const dt = last ? Math.min((now-last)/1000,.05) : 0;
       last = now;
-      if (visible && !document.hidden) frame = requestAnimationFrame(animate);
+      const state = inputs.current;
+      if (!reduced.matches) time += dt;
+      const e = Math.exp(-6*dt);
+      for (let k=0;k<4;k++) {
+        const goal = k === state.scene ? 1 : 0;
+        if (reduced.matches) { weights[k]=goal; velocity[k]=0; continue; }
+        const x=weights[k]-goal, temp=(velocity[k]+6*x)*dt;
+        velocity[k]=(velocity[k]-6*temp)*e;
+        weights[k]=goal+(x+temp)*e;
+      }
+      uniforms.weights.value.fromArray(weights);
+      uniforms.time.value=time;
+      const t=state.timeline.current;
+      t.value += (t.target-t.value)*(reduced.matches ? 1 : 1-Math.exp(-9*dt));
+      uniforms.timeline.value=t.value;
+      if (state.track.current) state.track.current.style.transform='translateX('+(-t.value*t.travel)+'px)';
+      pointer.lerp(desired,reduced.matches ? 1 : 1-Math.exp(-8*dt));
+      uniforms.radius.value=state.scene===1 ? .14 : state.scene===2 ? .05 : .08;
+      composer.render();
+      if (dt && quality<3) {
+        average += (dt*1000-average)*.025;
+        slow = average>20 ? slow+dt : 0;
+        if (slow>2) {
+          quality++; slow=0; average=16;
+          if (quality<3) {
+            renderer.setPixelRatio(quality===1 ? Math.min(devicePixelRatio||1,1.25) : 1);
+            uniforms.ratio.value=renderer.getPixelRatio(); composer.setPixelRatio(renderer.getPixelRatio()); resize();
+          } else geometry.setDrawRange(0,Math.floor(count*.6));
+        }
+      }
+      if (visible && !document.hidden) frame=requestAnimationFrame(animate);
     }
     function resume() {
-      cancelAnimationFrame(frame);
-      if (visible && !document.hidden) frame = requestAnimationFrame(animate);
+      cancelAnimationFrame(frame); last=0;
+      if (visible && !document.hidden) frame=requestAnimationFrame(animate);
     }
-    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; resume(); });
-    const resizer = new ResizeObserver(resize);
+    function lost(e) { e.preventDefault(); visible=false; cancelAnimationFrame(frame); element.classList.add('particle-fallback'); }
+    function restored() { element.classList.remove('particle-fallback'); visible=true; resize(); resume(); }
+    observer=new IntersectionObserver(([entry]) => { visible=entry.isIntersecting; resume(); });
+    resizer=new ResizeObserver(resize);
     observer.observe(element); resizer.observe(element);
-    window.addEventListener('pointermove', move, { passive: true });
-    document.addEventListener('pointerleave', leave);
-    document.addEventListener('visibilitychange', resume);
+    renderer.domElement.addEventListener('webglcontextlost',lost);
+    renderer.domElement.addEventListener('webglcontextrestored',restored);
+    window.addEventListener('pointermove',move,{passive:true});
+    document.addEventListener('pointerleave',leave);
+    document.addEventListener('visibilitychange',resume);
     resize(); resume();
     return () => {
       cancelAnimationFrame(frame); observer.disconnect(); resizer.disconnect();
-      window.removeEventListener('pointermove', move); document.removeEventListener('pointerleave', leave);
-      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('pointermove',move); document.removeEventListener('pointerleave',leave);
+      document.removeEventListener('visibilitychange',resume);
+      renderer.domElement.removeEventListener('webglcontextlost',lost);
+      renderer.domElement.removeEventListener('webglcontextrestored',restored);
       geometry.dispose(); material.dispose(); bloom.dispose(); composer.dispose(); renderer.dispose();
       renderer.domElement.remove();
     };

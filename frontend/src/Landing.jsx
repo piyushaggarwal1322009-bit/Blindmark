@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import ParticleScene from './ParticleScene';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+const ParticleScene = lazy(() => import('./ParticleScene'));
 import './landing.css';
 
 const scenes = [
@@ -35,74 +35,111 @@ function RevealLine({ text, second }) {
 
 export default function Landing({ onJoin, onAdmin, loading, error, campaign }) {
   const story = useRef(null);
-  const timeline = useRef(0);
+  const timeline = useRef({ target: 0, value: 0, travel: 0 });
   const track = useRef(null);
+  const sticky = useRef(null);
   const [scene, setScene] = useState(0);
+  const [displayedScene, setDisplayedScene] = useState(0);
+  const [exiting, setExiting] = useState(false);
   const current = useRef(0);
   useEffect(() => {
-    let frame = 0, smoothTrack = 0, desiredTrack = 0;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (scene === displayedScene) { setExiting(false); return; }
+    setExiting(true);
+    const timer = setTimeout(() => { setDisplayedScene(scene); setExiting(false); },
+      matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
+    return () => clearTimeout(timer);
+  }, [scene, displayedScene]);
+  useEffect(() => {
+    let frame = 0;
     function update() {
       frame = 0;
       if (!story.current) return;
-      const u = Math.max(0, -story.current.getBoundingClientRect().top / window.innerHeight);
-      const bounds = [.5, 1.5, 3.7];
+      const u = Math.max(0, -story.current.getBoundingClientRect().top / Math.max(1, sticky.current?.clientHeight || innerHeight));
+      const bounds = [.22, .82, 1.95];
       let next = current.current;
-      while (next < 3 && u > bounds[next] + .08) next++;
-      while (next > 0 && u < bounds[next - 1] - .08) next--;
+      while (next < 3 && u > bounds[next] + .04) next++;
+      while (next > 0 && u < bounds[next - 1] - .04) next--;
       if (next !== current.current) { current.current = next; setScene(next); }
-      desiredTrack = Math.max(0, Math.min(1, (u - 1.7) / 1.8));
-      if (!frame) frame = requestAnimationFrame(animateTrack);
+      timeline.current.target = Math.max(0, Math.min(1, (u - .92) / .92));
+      if (track.current) {
+        const last = track.current.lastElementChild;
+        timeline.current.travel = Math.max(0, track.current.scrollWidth - (last?.clientWidth || 0) - window.innerWidth * .12);
+        if (!document.querySelector('.particle-scene canvas')) {
+          track.current.style.transform = 'translateX(' + (-timeline.current.target * timeline.current.travel) + 'px)';
+        }
+      }
     }
-    function animateTrack() {
-      frame = 0;
-      smoothTrack += (desiredTrack - smoothTrack) * (reduced.matches ? 1 : .1);
-      timeline.current = smoothTrack;
-      if (track.current) track.current.style.transform = 'translateX(' + (-smoothTrack * 118) + 'vw)';
-      if (Math.abs(desiredTrack - smoothTrack) > .001) frame = requestAnimationFrame(animateTrack);
-    }
-    let scrollFrame = 0;
-    const schedule = () => { if (!scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; update(); }); };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     update();
     return () => {
-      cancelAnimationFrame(frame); cancelAnimationFrame(scrollFrame);
+      cancelAnimationFrame(frame);
       window.removeEventListener('scroll', schedule); window.removeEventListener('resize', schedule);
     };
   }, []);
+  useEffect(() => {
+    if (displayedScene !== 2 || !track.current) return;
+    const measure = () => {
+      timeline.current.travel = Math.max(0, track.current.scrollWidth - track.current.lastElementChild.clientWidth - innerWidth * .12);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(track.current); measure();
+    return () => observer.disconnect();
+  }, [displayedScene]);
   useEffect(() => {
     if (window.location.hash) {
       const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
       if (target) requestAnimationFrame(() => target.scrollIntoView());
     }
   }, []);
+  useEffect(() => {
+    if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const nodes = document.querySelectorAll('.signal-section > *, .motion-workflow > h2, .motion-workflow > p, .workflow-grid article, .insights-section > h2, .insights-section > p, .insight-list details');
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.remove('pending');
+          entry.target.classList.add('revealed');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: .15 });
+    nodes.forEach((node, i) => {
+      node.classList.add('js-reveal', 'pending');
+      node.style.transitionDelay = ((i % 4) * 70) + 'ms';
+      observer.observe(node);
+    });
+    return () => { observer.disconnect(); nodes.forEach(node => { node.classList.remove('js-reveal', 'pending', 'revealed'); node.style.transitionDelay = ''; }); };
+  }, []);
   return <>
     <section className="story" ref={story} aria-label="Explore BlindMark">
-      <div className="story-sticky">
+      <div className="story-sticky" ref={sticky}>
         <div className="story-light" aria-hidden="true" />
-        <ParticleScene scene={scene} timeline={timeline} />
-        {scene === 0 && <div className="story-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none">
+        <Suspense fallback={<div className="particle-fallback" />}><ParticleScene scene={scene} timeline={timeline} track={track} /></Suspense>
+        <div className={'story-overlay' + (exiting ? ' is-exiting' : '')} inert={exiting}>
+        {displayedScene === 0 && <div className="story-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none">
           <path className="ribbon-one" d="M12 7.5 37 17a3 3 0 0 1 .8 5.1L15 40.3a3 3 0 0 1-4.8-2.3L9 10.7a3 3 0 0 1 3-3.2Z" />
           <path className="ribbon-two" d="m35 8-21 14.5a3 3 0 0 0 .2 5.1L35 40a3 3 0 0 0 4.5-2.8L39 10.5a3 3 0 0 0-4-2.5Z" />
         </svg></div>}
-        <div className="story-headings" key={'heading-' + scene}>
-          <h1 aria-label={scenes[scene][0] + ' ' + scenes[scene][1]}><RevealLine text={scenes[scene][0]} /><RevealLine text={scenes[scene][1]} second /></h1>
+        <div className="story-headings" key={'heading-' + displayedScene}>
+          <h1 aria-label={scenes[displayedScene][0] + ' ' + scenes[displayedScene][1]}><RevealLine text={scenes[displayedScene][0]} /><RevealLine text={scenes[displayedScene][1]} second /></h1>
         </div>
-        {scene === 1 && <div className="signal-labels">
+        {displayedScene === 1 && <div className="signal-labels">
           <div><span>Contribution</span><small>Private by design</small><span>Processing</span><small>Kept separate</small></div>
           <div><span>Threshold</span><small>Set per campaign</small><span>Results</span><small>Shared as a group</small></div>
         </div>}
-        {scene === 2 && <div className="story-method"><div className="method-track" ref={track}>
+        {displayedScene === 2 && <div className="story-method"><div className="method-track" ref={track}>
           {steps.map(([n, title, copy]) => <div key={n}><small>{n}</small><strong>{title}</strong><span>{copy}</span></div>)}
         </div></div>}
-        {scene !== 2 && <div className={'story-bottom ' + (scene === 1 ? 'story-caption' : '')} key={'caption-' + scene}>
-          <p>{scenes[scene][2]}</p>
-          {scene !== 1 && <><div className="motion-buttons">
+        {displayedScene !== 2 && <div className={'story-bottom ' + (displayedScene === 1 ? 'story-caption' : '')} key={'caption-' + displayedScene}>
+          <p>{scenes[displayedScene][2]}</p>
+          {displayedScene !== 1 && <><div className="motion-buttons">
             <button className="action-admin" onClick={onAdmin}>Admin dashboard</button>
             <button className="action-join" onClick={onJoin} disabled={loading || Boolean(error)}><span aria-hidden="true">›</span>{loading ? 'Loading…' : 'Join campaign'}</button>
           </div>{campaign && <small>Campaign · {campaign.title || campaign.name}</small>}</>}
         </div>}
+        </div>
       </div>
     </section>
     <section className="signal-section" id="idea"><p className="motion-kicker">THE IDEA</p><h2>Insight without exposure.</h2><p className="signal-description">BlindMark helps communities explore sensitive questions through aggregate results, with participation thresholds that protect individual contributions.</p></section>

@@ -120,3 +120,72 @@ details[open] .insight-plus { transform: rotate(45deg); }
 @media (prefers-reduced-motion: reduce) {
   .story-light, .story-mark img, .story-mark svg path, .reveal-char, .story-bottom p { animation: none; }
 }
+
+html { scrollbar-width: none; -ms-overflow-style: none; }
+html::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.site-header { top: 12px; }
+.site-header .brand, .site-header .nav-links, .site-header .nav-switch {
+  height: 36px; min-height: 36px; box-sizing: border-box;
+}
+.site-header .nav { gap: 6px; }
+.site-header .brand { padding: 0 12px; font-size: 14px; font-weight: 600; }
+.site-header .brand img { width: 16px; height: 16px; }
+.site-header .nav-links { padding: 0 8px; }
+.site-header .nav-links > a {
+  padding: 0 12px; height: 34px; display: flex; align-items: center;
+  font-size: 13px; font-weight: 400; line-height: 1;
+}
+.site-header .nav-switch { padding: 0 18px; font-size: 13px; line-height: 1; }
+.story { height: 340svh; }
+.story-light { mix-blend-mode: normal; }
+.story-overlay { position: absolute; inset: 0; pointer-events: none; opacity: 1; transition: opacity .18s, transform .18s; }
+.story-overlay.is-exiting { opacity: 0; transform: translateY(-4px); }
+.story-overlay .motion-buttons { pointer-events: auto; }
+.story-overlay.is-exiting .motion-buttons { pointer-events: none; }
+.story-bottom p { text-wrap: balance; }
+.reveal-char { animation-duration: .3s; }
+@keyframes char-in { from { opacity: 0; filter: blur(6px); transform: translateY(5px); } to { opacity: var(--ink); filter: blur(0); transform: translateY(0); } }
+.story-mark { animation: circle-breathe 7s ease-in-out infinite; }
+.story-mark::after {
+  content: ''; position: absolute; inset: 0; border: 1px solid #ffffff1f; border-radius: 50%;
+  animation: ring-expand 3.5s ease-out infinite;
+}
+@keyframes circle-breathe { 0%,100% { transform: translate(-50%,-50%) scale(1); } 50% { transform: translate(-50%,-50%) scale(1.06); } }
+@keyframes ring-expand { from { transform: scale(1); opacity: .12; } to { transform: scale(1.25); opacity: 0; } }
+.signal-section, .motion-workflow, .insights-section { padding-top: 56px; padding-bottom: 56px; }
+.js-reveal { transition: opacity .5s ease, transform .5s ease; }
+.js-reveal.pending { opacity: 0; transform: translateY(16px); }
+.js-reveal.revealed { opacity: 1; transform: none; }
+.workflow-grid article, .insight-list details { position: relative; border-top: 0; }
+.workflow-grid article::before, .insight-list details::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: #a0aaff29; transform: scaleX(1); transform-origin: left;
+  transition: transform .6s ease;
+}
+.js-reveal.pending::before { transform: scaleX(0); }
+.insight-list summary { transition: transform .25s; }
+.insight-list summary:hover, .insight-list summary:focus-visible { transform: translateX(4px); }
+.insight-list summary:hover .insight-plus, .insight-list summary:focus-visible .insight-plus { color: white; }
+.insight-list details p { animation: article-in .3s ease both; }
+.method-track { padding-left: 2vw; }
+@supports (interpolate-size: allow-keywords) {
+  .insight-list details { interpolate-size: allow-keywords; }
+  .insight-list details::details-content {
+    height: 0; overflow: clip;
+    transition: height .3s ease, content-visibility .3s allow-discrete;
+  }
+  .insight-list details[open]::details-content { height: auto; }
+  .insight-list details p { animation: none; }
+}
+@keyframes article-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (max-width: 760px) {
+  .site-header .brand { font-size: 13px; }
+  .site-header .nav-links > a { font-size: 12px; padding: 0 8px; }
+  .site-header .nav-switch { font-size: 12px; }
+  .signal-section, .motion-workflow, .insights-section { padding-top: 40px; padding-bottom: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-mark, .story-mark::after, .insight-list details p { animation: none; }
+  .story-overlay, .js-reveal, .insight-list summary { transition: none; }
+  .js-reveal.pending { opacity: 1; transform: none; }
+}
