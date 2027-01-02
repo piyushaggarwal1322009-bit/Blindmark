@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 
 def validate_runtime_config() -> None:
@@ -22,3 +23,15 @@ def validate_runtime_config() -> None:
         raise RuntimeError("Production configuration cannot use development fallback credentials")
     if os.getenv("BLINDMARK_REQUIRE_MTLS", "false").lower() != "true":
         raise RuntimeError("Production requires BLINDMARK_REQUIRE_MTLS=true")
+
+    mtls_files = {
+        "BLINDMARK_MTLS_CA_FILE": os.getenv("BLINDMARK_MTLS_CA_FILE"),
+        "BLINDMARK_MTLS_CERT_FILE": os.getenv("BLINDMARK_MTLS_CERT_FILE"),
+        "BLINDMARK_MTLS_KEY_FILE": os.getenv("BLINDMARK_MTLS_KEY_FILE"),
+    }
+    missing_mtls = [name for name, value in mtls_files.items() if not value]
+    if missing_mtls:
+        raise RuntimeError(f"mTLS configuration is incomplete; missing: {', '.join(missing_mtls)}")
+    absent_mtls = [name for name, value in mtls_files.items() if not Path(value).is_file()]
+    if absent_mtls:
+        raise RuntimeError(f"mTLS certificate files are not present: {', '.join(absent_mtls)}")
