@@ -10,6 +10,8 @@ COPY app ./app
 COPY core ./core
 COPY alembic ./alembic
 COPY alembic.ini .
+COPY deploy/gateway-entrypoint.sh ./deploy/gateway-entrypoint.sh
+RUN chmod +x ./deploy/gateway-entrypoint.sh
 
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+ENTRYPOINT ["/app/deploy/gateway-entrypoint.sh"]
