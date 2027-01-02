@@ -1,5 +1,8 @@
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource/mulish/300.css';
+import '@fontsource/mulish/400.css';
+import '@fontsource/mulish/600.css';
 import './styles.css';
 import './theme.css';
 import { adminLogin, adminLogout, apiConfig, createCampaign, createCommunity, getCampaign, getResults, getStatus, issueToken, registerEligibility, submitCampaignReport } from './api';

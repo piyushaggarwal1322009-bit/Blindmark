@@ -3,7 +3,18 @@
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
-  "dependencies": { "@vitejs/plugin-react": "^4.4.1", "vite": "^6.3.5", "typescript": "~5.8.3", "react": "^19.1.1", "react-dom": "^19.1.1" },
-  "devDependencies": {}
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/mulish": "5.2.8",
+    "@vitejs/plugin-react": "^4.4.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "three": "0.170.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5"
+  }
 }
