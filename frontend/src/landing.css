@@ -1,0 +1,67 @@
+.site-header .nav { max-width: 720px; }
+.content:has(.motion-hero) { max-width: 1280px; padding-top: 0; padding-bottom: 60px; }
+.motion-hero {
+  position: relative; isolation: isolate; min-height: 680px;
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; text-align: center; overflow: hidden;
+}
+.motion-bloom {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at 18% 26%, #14288555, transparent 27%),
+    radial-gradient(ellipse at 82% 65%, #14268c44, transparent 27%);
+  animation: bloom-drift 12s ease-in-out infinite alternate;
+}
+.motion-heading { position: relative; z-index: 1; margin-top: 25px; }
+.motion-kicker {
+  font: 500 .69rem/1.4 'DM Mono', monospace;
+  letter-spacing: .15em; color: #929dba; margin: 0 0 18px;
+}
+.motion-heading h1 {
+  font-size: clamp(2.5rem, 5.5vw, 5rem); font-weight: 500;
+  line-height: 1.04; letter-spacing: -.065em; margin: 0;
+}
+.motion-heading h1 span { display: block; animation: resolve-text .9s both; }
+.motion-heading h1 span + span { color: #a2acc5; animation-delay: .16s; }
+.orbit-stage, .signal-stage { position: relative; width: 100%; }
+.orbit-stage { height: clamp(260px, 36vw, 440px); margin: -12px 0 -18px; }
+.particle-scene { display: block; width: 100%; height: 100%; pointer-events: none; }
+.orbit-mark {
+  position: absolute; top: 52%; left: 50%; transform: translate(-50%, -50%);
+  width: clamp(55px, 8vw, 100px); height: auto; opacity: .88;
+  filter: drop-shadow(0 0 18px #798aff66);
+  animation: mark-breathe 4s ease-in-out infinite alternate;
+}
+.orbit-mark img { width: 100%; display: block; }
+.motion-actions { position: relative; z-index: 1; animation: resolve-text 1s .25s both; }
+.motion-actions p, .signal-description, .workflow-grid p { color: #a7adbc; line-height: 1.65; }
+.motion-actions p { margin: 0 0 18px; font-size: .98rem; }
+.motion-actions small { display: block; margin-top: 14px; color: #8c95a7; }
+.motion-buttons { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.motion-buttons .primary, .motion-outline { border-radius: 999px; padding: 12px 20px; font-size: .85rem; }
+.motion-buttons .primary { background: #c6d1ff; color: #101629; }
+.motion-buttons .primary:hover { background: #e0e6ff; }
+.motion-outline { background: #ffffff08; border: 1px solid #41495e; color: #d6dced; font-weight: 600; }
+.motion-outline span { margin-left: 8px; }
+.motion-outline:hover { background: #ffffff12; }
+.signal-section, .motion-workflow { position: relative; padding: 70px 0; border-top: 1px solid #242735; scroll-margin-top: 95px; }
+.signal-section { text-align: center; overflow: hidden; background: radial-gradient(ellipse at center, #1d235047, transparent 60%); }
+.signal-title h2, .motion-workflow h2 { font-size: clamp(2rem, 4vw, 3.7rem); font-weight: 500; line-height: 1.08; letter-spacing: -.06em; }
+.signal-stage { height: clamp(200px, 26vw, 340px); }
+.signal-description { max-width: 580px; margin: 0 auto; }
+.workflow-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 32px; }
+.workflow-grid article { border: 1px solid #292e40; border-radius: 20px; padding: 26px; background: #121522; transition: transform .25s, border-color .25s; }
+.workflow-grid article:hover { transform: translateY(-5px); border-color: #626eaa; }
+.workflow-grid article span { font: 500 .7rem 'DM Mono', monospace; color: #a9b5ff; }
+.workflow-grid h3 { font-weight: 600; margin: 24px 0 8px; }
+.workflow-grid p { margin: 0; font-size: .9rem; }
+@keyframes resolve-text { from { opacity: 0; filter: blur(9px); transform: translateY(12px); } to { opacity: 1; filter: blur(0); transform: translateY(0); } }
+@keyframes bloom-drift { to { transform: translateX(3%) scale(1.05); opacity: .7; } }
+@keyframes mark-breathe { to { filter: drop-shadow(0 0 24px #798aff99); } }
+@media (max-width: 680px) {
+  .motion-hero { min-height: 540px; }
+  .workflow-grid { grid-template-columns: 1fr; }
+  .signal-section, .motion-workflow { padding: 48px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-bloom, .motion-heading h1 span, .motion-actions, .orbit-mark { animation: none; }
+}
