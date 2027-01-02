@@ -1,0 +1,115 @@
+name: blindmark-staging
+
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: Dockerfile.gateway
+    environment:
+      BLINDMARK_ENV: staging
+      BLINDMARK_REQUIRE_MTLS: "true"
+      BLINDMARK_ADMIN_API_KEY: ${BLINDMARK_ADMIN_API_KEY:?set a staging admin key}
+      BLINDMARK_ADMIN_SESSION_SECRET: ${BLINDMARK_ADMIN_SESSION_SECRET:?set a staging session secret}
+      BLINDMARK_AGGREGATOR_API_KEY: ${BLINDMARK_AGGREGATOR_API_KEY:?set a staging service key}
+      BLINDMARK_VERIFY_KEY_HEX: ${BLINDMARK_VERIFY_KEY_HEX:?set a staging verify key}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}
+      BLINDMARK_LEADER_URL: https://leader-mtls:8443
+      BLINDMARK_HELPER_URL: https://helper-mtls:8444
+      BLINDMARK_MTLS_CA_FILE: /certs/ca.crt
+      BLINDMARK_MTLS_CERT_FILE: /certs/gateway.crt
+      BLINDMARK_MTLS_KEY_FILE: /certs/gateway.key
+    volumes:
+      - gateway-data:/data
+      - ${BLINDMARK_CERT_DIR:?set BLINDMARK_CERT_DIR}:/certs:ro
+    depends_on:
+      leader-mtls:
+        condition: service_started
+      helper-mtls:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  leader:
+    build:
+      context: ..
+      dockerfile: Dockerfile.rust
+    command: ["leader"]
+    environment:
+      BLINDMARK_ENV: staging
+      BLINDMARK_BIND_HOST: 0.0.0.0
+      BLINDMARK_AGGREGATOR_API_KEY: ${BLINDMARK_AGGREGATOR_API_KEY:?set a staging service key}
+      BLINDMARK_VERIFY_KEY_HEX: ${BLINDMARK_VERIFY_KEY_HEX:?set a staging verify key}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  helper:
+    build:
+      context: ..
+      dockerfile: Dockerfile.rust
+    command: ["helper"]
+    environment:
+      BLINDMARK_ENV: staging
+      BLINDMARK_BIND_HOST: 0.0.0.0
+      BLINDMARK_AGGREGATOR_API_KEY: ${BLINDMARK_AGGREGATOR_API_KEY:?set a staging service key}
+      BLINDMARK_VERIFY_KEY_HEX: ${BLINDMARK_VERIFY_KEY_HEX:?set a staging verify key}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  leader-mtls:
+    image: caddy:2.9-alpine
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${BLINDMARK_CERT_DIR:?set BLINDMARK_CERT_DIR}:/certs:ro
+    depends_on:
+      - leader
+
+  helper-mtls:
+    image: caddy:2.9-alpine
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${BLINDMARK_CERT_DIR:?set BLINDMARK_CERT_DIR}:/certs:ro
+    depends_on:
+      - helper
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: Dockerfile.frontend
+    environment:
+      VITE_API_BASE_URL: ${BLINDMARK_PUBLIC_API_URL:?set public API URL}
+      VITE_SUBMISSION_ENABLED: "true"
+    ports:
+      - "5173:5173"
+    depends_on:
+      - gateway
+
+volumes:
+  gateway-data:
+  postgres-data:
