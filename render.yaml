@@ -1,43 +1,41 @@
 services:
   - type: web
-    name: blindmark-api
+    name: blindmark-gateway-staging
     runtime: docker
-    plan: free
     dockerfilePath: ./Dockerfile.gateway
     dockerContext: .
-    healthCheckPath: /healthz
+    healthCheckPath: /readyz
     envVars:
       - key: BLINDMARK_ENV
-        value: production
+        value: staging
+      - key: BLINDMARK_REQUIRE_MTLS
+        value: "true"
       - key: DATABASE_URL
         fromDatabase:
-          name: blindmark-db
+          name: blindmark-staging-db
           property: connectionString
-      - key: BLINDMARK_CORS_ORIGINS
-        sync: false
       - key: BLINDMARK_ADMIN_API_KEY
-        generateValue: true
+        sync: false
       - key: BLINDMARK_ADMIN_SESSION_SECRET
-        generateValue: true
+        sync: false
       - key: BLINDMARK_AGGREGATOR_API_KEY
-        generateValue: true
+        sync: false
       - key: BLINDMARK_VERIFY_KEY_HEX
         sync: false
       - key: BLINDMARK_LEADER_URL
         sync: false
       - key: BLINDMARK_HELPER_URL
         sync: false
-      - key: BLINDMARK_REQUIRE_MTLS
-        value: "true"
       - key: BLINDMARK_MTLS_CA_FILE
-        sync: false
+        value: /run/secrets/ca.crt
       - key: BLINDMARK_MTLS_CERT_FILE
-        sync: false
+        value: /run/secrets/gateway.crt
       - key: BLINDMARK_MTLS_KEY_FILE
+        value: /run/secrets/gateway.key
+      - key: BLINDMARK_CORS_ORIGINS
         sync: false
 
 databases:
-  - name: blindmark-db
-    plan: free
+  - name: blindmark-staging-db
     databaseName: blindmark
     user: blindmark

@@ -24,3 +24,13 @@
 - [ ] Perform a synthetic disaster-recovery exercise.
 
 The frontend is ready for ordinary feature development, but production launch remains blocked until every item in the second section is reviewed and completed.
+# Local Windows development
+
+When Docker or Podman is unavailable, use `scripts/start-local-stack.ps1` to start FastAPI, Leader, Helper, and Vite natively. Use `scripts/stop-local-stack.ps1` to stop the processes listening on the BlindMark development ports.
+
+## Database migrations
+
+Development may create local tables automatically. Staging and production run `alembic upgrade head` from the gateway entrypoint before Uvicorn starts. For native Windows work, run `scripts/run-migrations.ps1 -DatabaseUrl <connection-string>` before starting the backend. Keep database credentials in the deployment secret manager.
+
+Use `/healthz` for process liveness and `/readyz` for load-balancer readiness. The readiness endpoint returns HTTP 503 when the configured database cannot be reached.
+

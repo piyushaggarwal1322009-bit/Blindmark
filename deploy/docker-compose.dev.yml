@@ -20,6 +20,11 @@ services:
     depends_on:
       - leader
       - helper
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   leader:
     build:
@@ -33,6 +38,11 @@ services:
       BLINDMARK_VERIFY_KEY_HEX: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
     ports:
       - "8001:8001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   helper:
     build:
@@ -42,6 +52,11 @@ services:
     environment: *rust-env
     ports:
       - "8002:8002"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   frontend:
     build:
