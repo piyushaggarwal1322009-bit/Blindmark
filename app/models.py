@@ -117,3 +117,16 @@ class CampaignSubmission(Base):
 
     campaign = relationship("Campaign")
 
+
+class AuditEvent(Base):
+    """Security and operations trail; never store credentials or raw participant tokens."""
+    __tablename__ = "audit_events"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    action = Column(String(80), nullable=False, index=True)
+    actor = Column(String(128), nullable=False, default="system")
+    outcome = Column(String(24), nullable=False, default="success")
+    ip_address = Column(String(64), nullable=True)
+    event_metadata = Column("metadata", JSON, nullable=False, default=dict)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False, index=True)
+
