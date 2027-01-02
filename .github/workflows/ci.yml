@@ -96,4 +96,5 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       - name: Audit Rust dependencies
-        run: cargo audit --manifest-path experiments/phase_6e/Cargo.toml
+        working-directory: experiments/phase_6e
+        run: cargo audit
