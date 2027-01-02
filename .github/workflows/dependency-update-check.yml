@@ -1,0 +1,33 @@
+name: Dependency update check
+
+on:
+  schedule:
+    - cron: '30 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  outdated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check Python updates
+        run: |
+          python -m pip install --upgrade pip pip-check-updates
+          pip-check-updates -r requirements.txt || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check frontend updates
+        working-directory: frontend
+        run: npm ci && npm outdated || true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check Rust updates
+        run: cargo install cargo-edit --locked && cargo update --dry-run --manifest-path experiments/phase_6e/Cargo.toml || true
