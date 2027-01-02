@@ -13,6 +13,12 @@ const steps = [
   ['02', 'Separate processing', 'Shares are processed separately to protect individual responses.'],
   ['03', 'Group threshold', 'Results remain withheld until the campaign reaches its minimum participation.'],
 ];
+const articles = [
+  { title: 'Why private benchmarks matter', tag: 'Perspective', body: 'Sensitive questions can be difficult to answer openly. A private benchmark helps a group understand the overall distribution while keeping individual responses out of the shared view.' },
+  { title: 'Understanding the participation threshold', tag: 'Guide', body: 'Each campaign sets a minimum number of participants. Until that threshold is reached, aggregate results remain withheld. This helps reduce the risk of drawing conclusions about a single person.' },
+  { title: 'From ranges to useful insights', tag: 'Explainer', body: 'Campaigns use ranges to group contributions. The released distribution shows how responses are spread across those ranges, giving the community a clearer picture of the group.' },
+  { title: 'Planning a community campaign', tag: 'Guide', body: 'An organizer defines the question, response ranges and minimum participation. Clear wording and well-chosen ranges make the eventual group results easier to interpret.' },
+];
 
 export default function Landing({ onJoin, onAdmin, loading, error, campaign }) {
   const story = useRef(null);
@@ -85,6 +91,16 @@ export default function Landing({ onJoin, onAdmin, loading, error, campaign }) {
     <section className="motion-workflow" id="how-it-works">
       <p className="motion-kicker">HOW IT WORKS</p><h2>Three steps to a benchmark.</h2>
       <div className="workflow-grid">{steps.map(([number, title, description]) => <article key={number}><span>{number} / 03</span><h3>{title}</h3><p>{description}</p></article>)}</div>
+    </section>
+    <section className="insights-section" id="insights">
+      <p className="motion-kicker">BLINDMARK JOURNAL</p>
+      <h2>Ideas behind the benchmark.</h2>
+      <div className="insight-list">
+        {articles.map((article, index) => <details key={article.title}>
+          <summary><span className="insight-number">0{index + 1}</span><span className="insight-title">{article.title}<small>{article.tag}</small></span><span className="insight-plus" aria-hidden="true">+</span></summary>
+          <p>{article.body}</p>
+        </details>)}
+      </div>
     </section>
   </>;
 }

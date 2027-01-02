@@ -60,6 +60,54 @@
 .workflow-grid article span { font: 500 .7rem 'DM Mono', monospace; color: #a9b5ff; }
 .workflow-grid h3 { font-weight: 600; margin: 16px 0 8px; }
 .workflow-grid p { margin: 0; color: #a7adbc; line-height: 1.65; font-size: .9rem; }
+.story-light {
+  background: radial-gradient(ellipse at 12% 15%, #203ab77a, transparent 28%),
+    radial-gradient(ellipse at 86% 78%, #213ac56b, transparent 27%),
+    radial-gradient(ellipse at 60% 48%, #4939aa20, transparent 36%);
+  animation: light-drift 14s ease-in-out infinite alternate;
+}
+.story-heading h1 {
+  font-weight: 400;
+  background: linear-gradient(105deg, #727b98 8%, #f5f7ff 38%, #a8b8ff 52%, #e6ebff 68%, #777f9d 94%);
+  background-size: 220% 100%;
+  background-clip: text; -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: text-light 9s ease-in-out infinite alternate;
+}
+.story-heading h1 span { color: inherit; }
+@keyframes text-light { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+@keyframes light-drift { to { transform: translate3d(2%, -1%, 0) scale(1.04); opacity: .8; } }
+.insights-section {
+  max-width: 1120px; margin: auto; padding: 70px 32px 100px; scroll-margin-top: 90px;
+}
+.insights-section h2 { font-size: clamp(2rem, 4vw, 3.7rem); font-weight: 500; letter-spacing: -.06em; }
+.insight-list { margin-top: 32px; }
+.insight-list details { border-top: 1px solid #ffffff19; }
+.insight-list summary {
+  display: flex; align-items: center; gap: 20px; padding: 20px 4px;
+  cursor: pointer; list-style: none; transition: color .25s;
+}
+.insight-list summary::-webkit-details-marker { display: none; }
+.insight-list summary:hover { color: #b8c4ff; }
+.insight-number, .insight-title small { font: 500 .7rem 'DM Mono', monospace; color: #909bb7; }
+.insight-title { flex: 1; font-size: clamp(1rem, 2vw, 1.35rem); color: #e1e5f0; }
+.insight-title small { display: block; margin-top: 5px; }
+.insight-plus { font-size: 1.5rem; color: #aab9ff; transition: transform .25s; }
+details[open] .insight-plus { transform: rotate(45deg); }
+.insight-list details p { color: #adb5c9; line-height: 1.7; max-width: 680px; margin: 0 0 24px 42px; }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .workflow-grid article, .insight-list details {
+      animation: section-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 25%;
+    }
+  }
+}
+@keyframes section-reveal {
+  from { opacity: .25; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 @media (max-width: 680px) {
   .story { height: 300svh; }
   .story-heading h1 { font-size: clamp(2rem, 8vw, 3rem); }
@@ -70,4 +118,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .story-heading { will-change: auto; }
+  .story-light, .story-heading h1 { animation: none; }
 }

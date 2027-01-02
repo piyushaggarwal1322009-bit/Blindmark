@@ -54,11 +54,26 @@ export default function ParticleScene({ progress }) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let w = 0, h = 0, frame = 0, visible = true, start = 0;
     let pointerX = 0, pointerY = 0, targetX = 0, targetY = 0;
+    let cursorX = -1000, cursorY = -1000, cursorActive = false;
+    const glow = document.createElement('canvas');
+    glow.width = glow.height = 64;
+    const glowCtx = glow.getContext('2d');
+    const gradient = glowCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, 'rgba(225,235,255,.95)');
+    gradient.addColorStop(.12, 'rgba(150,174,255,.65)');
+    gradient.addColorStop(.4, 'rgba(83,99,255,.22)');
+    gradient.addColorStop(1, 'rgba(53,65,255,0)');
+    glowCtx.fillStyle = gradient;
+    glowCtx.fillRect(0, 0, 64, 64);
     const move = (event) => {
+      const rect = el.getBoundingClientRect();
+      cursorX = event.clientX - rect.left;
+      cursorY = event.clientY - rect.top;
+      cursorActive = cursorX >= 0 && cursorX <= w && cursorY >= 0 && cursorY <= h;
       targetX = (event.clientX / window.innerWidth - .5) * 20;
       targetY = (event.clientY / window.innerHeight - .5) * 14;
     };
-    const leave = () => { targetX = 0; targetY = 0; };
+    const leave = () => { targetX = 0; targetY = 0; cursorActive = false; };
     function draw(now = 0) {
       frame = 0;
       if (!w || !h) return;
@@ -70,19 +85,36 @@ export default function ParticleScene({ progress }) {
       pointerX += (targetX - pointerX) * .045;
       pointerY += (targetY - pointerY) * .045;
       ctx.clearRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'lighter';
       for (const p of dust) {
         const a = position(p, phase, time, w, h);
         const b = position(p, phase + 1, time, w, h);
-        const x = mix(a[0], b[0], blend) + (reduced.matches ? 0 : pointerX * p.z);
-        const y = mix(a[1], b[1], blend) + (reduced.matches ? 0 : pointerY * p.z);
-        const shine = Math.pow(Math.max(0, Math.cos(p.a - .8)), 8);
-        const alpha = .23 + p.z * .40 + shine * .35;
+        let x = mix(a[0], b[0], blend) + (reduced.matches ? 0 : pointerX * p.z);
+        let y = mix(a[1], b[1], blend) + (reduced.matches ? 0 : pointerY * p.z);
+        if (cursorActive && !reduced.matches) {
+          const dx = x - cursorX, dy = y - cursorY;
+          const distance = Math.hypot(dx, dy);
+          if (distance > 0 && distance < 110) {
+            const force = (1 - distance / 110) ** 2 * 26;
+            x += dx / distance * force;
+            y += dy / distance * force;
+          }
+        }
+        const shine = Math.pow(Math.max(0, Math.cos(p.a - .8 - time * .2)), 8);
+        const alpha = .17 + p.z * .31 + shine * .45;
         ctx.fillStyle = shine > .48 || phase === 1
           ? 'rgba(205,220,255,' + alpha + ')'
           : 'rgba(102,123,255,' + alpha + ')';
-        const size = .6 + p.z * 1.15 + shine * .45;
+        const size = .55 + p.z * .9 + shine * .45;
         ctx.fillRect(x, y, size, size);
+        if (p.z > .992 && shine > .55) {
+          const radius = 7 + shine * 9;
+          ctx.globalAlpha = .32;
+          ctx.drawImage(glow, x - radius / 2, y - radius / 2, radius, radius);
+          ctx.globalAlpha = 1;
+        }
       }
+      ctx.globalCompositeOperation = 'source-over';
       if (visible && !reduced.matches) frame = requestAnimationFrame(draw);
     }
     function resize() {
