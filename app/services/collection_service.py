@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import AggregationResult, Campaign, CampaignSubmission
 from app.services.release_policy import DevelopmentReleasePolicy
+from app.services.mtls import tls_context_for_url
 
 
 def _request(url: str, method: str = "GET", body: dict | None = None) -> dict:
@@ -23,7 +24,7 @@ def _request(url: str, method: str = "GET", body: dict | None = None) -> dict:
         method=method,
     )
     try:
-        with urllib.request.urlopen(request, timeout=5) as response:
+        with urllib.request.urlopen(request, timeout=5, context=tls_context_for_url(url)) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")

@@ -1,0 +1,61 @@
+name: blindmark-dev
+
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: Dockerfile.gateway
+    environment:
+      BLINDMARK_ENV: development
+      DATABASE_URL: sqlite:////data/blindmark.db
+      BLINDMARK_ADMIN_API_KEY: dev-admin-key
+      BLINDMARK_AGGREGATOR_API_KEY: dev-aggregator-secret-key-blindmark
+      BLINDMARK_VERIFY_KEY_HEX: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+      BLINDMARK_LEADER_URL: http://leader:8001
+      BLINDMARK_HELPER_URL: http://helper:8002
+    volumes:
+      - gateway-data:/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      - leader
+      - helper
+
+  leader:
+    build:
+      context: ..
+      dockerfile: Dockerfile.rust
+    command: ["leader"]
+    environment: &rust-env
+      BLINDMARK_ENV: development
+      BLINDMARK_BIND_HOST: 0.0.0.0
+      BLINDMARK_AGGREGATOR_API_KEY: dev-aggregator-secret-key-blindmark
+      BLINDMARK_VERIFY_KEY_HEX: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+    ports:
+      - "8001:8001"
+
+  helper:
+    build:
+      context: ..
+      dockerfile: Dockerfile.rust
+    command: ["helper"]
+    environment: *rust-env
+    ports:
+      - "8002:8002"
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: Dockerfile.frontend
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+      VITE_LEADER_URL: http://localhost:8001
+      VITE_HELPER_URL: http://localhost:8002
+      VITE_SUBMISSION_ENABLED: "false"
+    ports:
+      - "5173:5173"
+    depends_on:
+      - gateway
+
+volumes:
+  gateway-data:

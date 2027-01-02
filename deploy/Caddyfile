@@ -1,0 +1,19 @@
+leader-mtls:8443 {
+    tls /certs/leader.crt /certs/leader.key {
+        client_auth {
+            mode require_and_verify
+            trust_pool file /certs/ca.crt
+        }
+    }
+    reverse_proxy leader:8001
+}
+
+helper-mtls:8444 {
+    tls /certs/helper.crt /certs/helper.key {
+        client_auth {
+            mode require_and_verify
+            trust_pool file /certs/ca.crt
+        }
+    }
+    reverse_proxy helper:8002
+}
