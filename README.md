@@ -74,7 +74,25 @@ See [`docs/api-key-guide.md`](docs/api-key-guide.md) for when to introduce devel
 
 See [`docs/deployment-checklist.md`](docs/deployment-checklist.md) before using real participant data.
 
+See [`docs/operations.md`](docs/operations.md) for health checks, correlation IDs, backups, and production gates.
+
 See [`docs/admin-console.md`](docs/admin-console.md) for the development admin console and credential boundary.
+
+See [`docs/frontend-campaign-links.md`](docs/frontend-campaign-links.md) for participant invitation links.
+
+Every push and pull request runs the backend tests, frontend production build, Rust tests, and a credential-pattern scan through [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+See [`docs/deployment-mtls.md`](docs/deployment-mtls.md) for staging certificate requirements and the current mTLS boundary.
+
+See [`docs/vercel-deployment.md`](docs/vercel-deployment.md) for frontend preview and production deployment timing.
+
+See [`docs/security-audit.md`](docs/security-audit.md) for the production configuration audit.
+
+Dependency vulnerability checks run in CI; see [`docs/dependency-security.md`](docs/dependency-security.md).
+
+Weekly dependency update reports run through [`.github/workflows/dependency-update-check.yml`](.github/workflows/dependency-update-check.yml).
+
+For Windows development without containers, run `scripts/start-local-stack.ps1` and stop the processes with `scripts/stop-local-stack.ps1`.
 
 ## Local container topology
 
