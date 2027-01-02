@@ -8,6 +8,15 @@ class CommunityCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     description: Optional[str] = None
 
+class AdminSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: str = Field(..., min_length=1)
+
+class AdminSessionResponse(BaseModel):
+    authenticated: bool
+    csrf_token: str
+    expires_at: datetime
+
 class CommunityResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
