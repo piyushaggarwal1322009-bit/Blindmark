@@ -66,19 +66,27 @@ export default function Landing({ onJoin, onAdmin, loading, error, campaign }) {
       <div className="story-sticky">
         <div className="story-light" aria-hidden="true" />
         <ParticleScene progress={progress} />
-        <img className="story-mark" ref={mark} src="/blindmark.svg" alt="" />
+        <div className="story-mark" ref={mark} aria-hidden="true"><img src="/blindmark.svg" alt="" /></div>
         <div className="story-headings">
           {scenes.map(([first, second], i) => <div key={first} ref={el => { layers.current[i] = el; }} className="story-heading" aria-hidden={active !== i}>
-            <h1>{first}<span>{second}</span></h1>
+            <h1><span>{first}</span><span>{second}</span></h1>
           </div>)}
         </div>
-        <div className="story-bottom">
+        <div className="story-bottom" hidden={active === 1 || active === 2}>
           <p>{scenes[active][2]}</p>
           <div className="motion-buttons">
             <button className="primary" onClick={onJoin} disabled={loading || Boolean(error)}>{loading ? 'Loading…' : 'Join campaign'} <span>↗</span></button>
             <button className="motion-outline" onClick={onAdmin}>Admin dashboard <span>↗</span></button>
           </div>
           {campaign && <small>Campaign · {campaign.title || campaign.name}</small>}
+        </div>
+        <div className="signal-labels" hidden={active !== 1}>
+          <div><span>Contribution</span><small>Private by design</small></div>
+          <div><span>Results</span><small>Shared as a group</small></div>
+        </div>
+        <div className="story-method" hidden={active !== 2}>
+          {[['01', 'Campaign', 'Define the question.'], ['02', 'Contribution', 'Choose a range.'], ['03', 'Processing', 'Prepare private shares.'], ['04', 'Release', 'Review group results.']].map(([n, title, copy]) =>
+            <div key={n}><small>{n}</small><strong>{title}</strong><span>{copy}</span></div>)}
         </div>
         <div className="story-index" aria-hidden="true">{String(active + 1).padStart(2, '0')} / 04 <span>Scroll to explore ↓</span></div>
       </div>

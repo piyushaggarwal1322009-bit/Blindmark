@@ -4,7 +4,7 @@ const random = (n) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
-const dust = Array.from({ length: 8500 }, (_, i) => ({
+const dust = Array.from({ length: 18000 }, (_, i) => ({
   a: random(i + 1) * Math.PI * 2,
   r: random(i + 10001),
   j: random(i + 20001) - .5,
@@ -17,19 +17,22 @@ function position(p, phase, time, w, h) {
   const unit = Math.min(w, h);
   const a = p.a + time * (.12 + p.z * .08);
   if (phase === 0) {
-    const r = unit * (.31 + p.j * .075);
-    const x = Math.cos(a) * r * 1.65;
-    const y = Math.sin(a) * r * .48;
-    return [w * .5 + x + y * .3, h * .52 + y - x * .22];
+    const radius = Math.min(w * .47, h * .74);
+    const r = radius * (1 + p.j * .065);
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r * .38;
+    const tilt = -.27;
+    return [w * .5 + x * Math.cos(tilt) - y * Math.sin(tilt),
+      h * .52 + x * Math.sin(tilt) + y * Math.cos(tilt)];
   }
   if (phase === 1) {
     const r = Math.pow(p.r, 2.6) * unit * .34;
     return [w * .5 + Math.cos(a) * r + p.j * 12, h * .53 + Math.sin(a) * r * .77];
   }
   if (phase === 2) {
-    const r = unit * (.12 + p.r * .31);
-    const angle = a + p.r * 4;
-    return [w * .64 + Math.cos(angle) * r * 1.15, h * .51 + Math.sin(angle) * r * .73];
+    const r = unit * (.10 + p.r * .30);
+    const angle = a + p.r * 5;
+    return [w * .63 + Math.cos(angle) * r * 1.08, h * .30 + Math.sin(angle) * r * .77];
   }
   // Two triangular ribbons converge into the BlindMark symbol.
   const loop = p.z > .5 ? 1 : -1;
@@ -86,6 +89,18 @@ export default function ParticleScene({ progress }) {
       pointerY += (targetY - pointerY) * .045;
       ctx.clearRect(0, 0, w, h);
       ctx.globalCompositeOperation = 'lighter';
+      const burst = Math.max(0, 1 - Math.abs(value - 1));
+      const vortex = Math.max(0, 1 - Math.abs(value - 2));
+      const glowSize = Math.min(w, h) * .42;
+      if (burst > 0) {
+        ctx.globalAlpha = burst * .8;
+        ctx.drawImage(glow, w * .5 - glowSize / 2, h * .53 - glowSize / 2, glowSize, glowSize);
+      }
+      if (vortex > 0) {
+        ctx.globalAlpha = vortex * .7;
+        ctx.drawImage(glow, w * .63 + glowSize * .02, h * .30 - glowSize * .15, glowSize * .5, glowSize * .5);
+      }
+      ctx.globalAlpha = 1;
       for (const p of dust) {
         const a = position(p, phase, time, w, h);
         const b = position(p, phase + 1, time, w, h);
@@ -100,12 +115,15 @@ export default function ParticleScene({ progress }) {
             y += dy / distance * force;
           }
         }
-        const shine = Math.pow(Math.max(0, Math.cos(p.a - .8 - time * .2)), 8);
-        const alpha = .17 + p.z * .31 + shine * .45;
+        const orbitLight = Math.pow(Math.max(0, Math.cos(p.a - .8 - time * .2)), 10);
+        const vortexLight = Math.pow(Math.max(0, Math.cos(p.a + p.r * 5 + time * .12 - .7)), 7)
+          * Math.max(0, 1 - p.r * 2);
+        const shine = orbitLight * (1 - vortex) + vortexLight * vortex;
+        const alpha = .12 + p.z * .27 + shine * .54 + burst * .12;
         ctx.fillStyle = shine > .48 || phase === 1
           ? 'rgba(205,220,255,' + alpha + ')'
           : 'rgba(102,123,255,' + alpha + ')';
-        const size = .55 + p.z * .9 + shine * .45;
+        const size = .45 + p.z * .8 + shine * .48;
         ctx.fillRect(x, y, size, size);
         if (p.z > .992 && shine > .55) {
           const radius = 7 + shine * 9;
