@@ -23,6 +23,7 @@ def test_production_configuration_rejects_development_credentials(monkeypatch):
     monkeypatch.setenv("BLINDMARK_LEADER_URL", "https://leader.internal")
     monkeypatch.setenv("BLINDMARK_HELPER_URL", "https://helper.internal")
     monkeypatch.setenv("BLINDMARK_VERIFY_KEY_HEX", "0" * 64)
+    monkeypatch.setenv("BLINDMARK_ADMIN_SESSION_SECRET", "s" * 64)
     monkeypatch.setenv("BLINDMARK_REQUIRE_MTLS", "true")
     with pytest.raises(RuntimeError, match="development fallback"):
         validate_runtime_config()
@@ -35,6 +36,7 @@ def test_production_configuration_requires_mtls(monkeypatch):
     monkeypatch.setenv("BLINDMARK_LEADER_URL", "https://leader.internal")
     monkeypatch.setenv("BLINDMARK_HELPER_URL", "https://helper.internal")
     monkeypatch.setenv("BLINDMARK_VERIFY_KEY_HEX", "0" * 64)
+    monkeypatch.setenv("BLINDMARK_ADMIN_SESSION_SECRET", "s" * 64)
     monkeypatch.setenv("BLINDMARK_REQUIRE_MTLS", "false")
     with pytest.raises(RuntimeError, match="BLINDMARK_REQUIRE_MTLS=true"):
         validate_runtime_config()

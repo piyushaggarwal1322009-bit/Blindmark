@@ -1,6 +1,6 @@
 from typing import List, Optional
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Campaign, Community, AggregationResult, CampaignEligibility, CampaignToken, CampaignSubmission
@@ -19,6 +19,7 @@ from app.services.release_policy import DevelopmentReleasePolicy
 from app.services.submission_service import SubmissionPayload, submit_campaign_report
 from app.services.collection_service import collect_and_release
 from app.auth import require_admin, require_aggregator, AuthPrincipal
+from app.services.audit_service import record_audit
 from core.validation import validate_bucket_index
 
 router = APIRouter(prefix="/api/campaigns", tags=["Campaigns"])
@@ -27,6 +28,7 @@ router = APIRouter(prefix="/api/campaigns", tags=["Campaigns"])
 @router.post("", response_model=CampaignResponse, status_code=status.HTTP_201_CREATED)
 def create_campaign(
     payload: CampaignCreate,
+    request: Request,
     db: Session = Depends(get_db),
     admin: AuthPrincipal = Depends(require_admin)
 ):
@@ -66,6 +68,7 @@ def create_campaign(
     db.add(campaign)
     db.commit()
     db.refresh(campaign)
+    record_audit(db, "campaign.create", actor=admin.identifier, ip_address=request.client.host if request.client else None, metadata={"campaign_id": campaign.id, "community_id": campaign.community_id})
     return campaign
 
 # Campaign Listing (Public metadata)
@@ -92,11 +95,13 @@ def get_campaign(campaign_id: str, db: Session = Depends(get_db)):
 def register_eligibility(
     campaign_id: str,
     payload: EligibilityRegisterRequest,
+    request: Request,
     db: Session = Depends(get_db),
     admin: AuthPrincipal = Depends(require_admin)
 ):
     try:
         eligibility = register_campaign_eligibility(db, campaign_id, payload.participant_ref)
+        record_audit(db, "eligibility.register", actor=admin.identifier, ip_address=request.client.host if request.client else None, metadata={"campaign_id": campaign_id})
         return EligibilityRegisterResponse(
             campaign_id=campaign_id,
             participant_ref=eligibility.participant_ref,
