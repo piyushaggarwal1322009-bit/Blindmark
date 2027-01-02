@@ -19,6 +19,10 @@ fn configured_auth_key() -> String {
     DEV_SERVICE_KEY.into()
 }
 
+fn configured_host() -> String {
+    std::env::var("BLINDMARK_BIND_HOST").unwrap_or_else(|_| "127.0.0.1".into())
+}
+
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
     pub host: String,
@@ -31,7 +35,7 @@ pub struct ServiceConfig {
 impl ServiceConfig {
     pub fn default_leader() -> Self {
         Self {
-            host: "127.0.0.1".into(),
+            host: configured_host(),
             port: 8001,
             aggregator_id: AggregatorId::Leader,
             max_payload_bytes: MAX_PAYLOAD_BYTES,
@@ -41,7 +45,7 @@ impl ServiceConfig {
 
     pub fn default_helper() -> Self {
         Self {
-            host: "127.0.0.1".into(),
+            host: configured_host(),
             port: 8002,
             aggregator_id: AggregatorId::Helper,
             max_payload_bytes: MAX_PAYLOAD_BYTES,
